@@ -495,7 +495,7 @@ function model(st, m) {
     const t = D.dayType(st, m, d), lu = D.lunar(m, d), bg = t === 'H' ? C.hol : t === 'X' ? C.trip : lu ? C.moon : '', note = (M.notes || {})[d] || D.HOL[D.ymd(m, d)] || lu;
     rows.push([c(d, { bg, b: 1 }), c(D.WD[D.wd(m, d)], { bg, b: 1 }), c(note, { bg }), ...P.map(s => {
       const x = D.duty(st, m, d, s.name), l = !s.off && D.onLeave(st, m, d, s.name);
-      return x ? c(D.STORE[x.s] + (t === 'H' ? x.r === '+' ? '正' : x.r === '-' ? '副' : '' : '') + (l ? '(協調)' : ''), { bg: l ? C.bad : bg, b: 1 }) : c(l && t !== 'X' && D.asked(st, m, d, s.name) ? '假' : '', { bg });
+      return x ? c(D.STORE[x.s] + (t === 'H' ? x.r === '+' ? '正' : x.r === '-' ? '副' : '' : '') + (l ? '(協調)' : ''), { bg: l ? C.bad : bg, b: 1 }) : c('', { bg });
     }), c(d, { bg })]);
   }
   for (const [f, lab] of [['H', '假日'], ['W', '平日'], ['T', '總計']]) rows.push([c(lab, { bg: C.gray, b: 1 }), c('', { bg: C.gray }), c('', { bg: C.gray }), ...P.map(s => c(s.off ? '' : e.stats[s.name][f], { bg: C.gray, b: f === 'T' })), c('', { bg: C.gray })]);
