@@ -44,6 +44,14 @@ footer div{max-width:488px;margin:0 auto}footer p{margin:0 0 6px;font-size:15px}
   }
 };
 const Store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+// 期限：「2027-01-25 18:00」；舊資料只有日期，等於當天結束。一律台北時間
+const Due = {
+  now(ms = Date.now()) { return new Date(ms + 288e5).toISOString().slice(0, 16).replace('T', ' '); },
+  full: d => d && d.length === 10 ? d + ' 23:59' : d || '',
+  time(t) { const h = +t.slice(0, 2); return `${h < 12 ? '上午' : h === 12 ? '中午' : h < 18 ? '下午' : '晚上'} ${h % 12 || 12}:${t.slice(3)}`; },
+  text(d) { const [y, m, x] = d.slice(0, 10).split('-').map(Number); return `${m}/${x}（${'日一二三四五六'[new Date(y, m - 1, x).getDay()]}）${d.length > 10 ? Due.time(d.slice(11)) : ''}`; }
+};
 </script><script></script><script>
 const $ = i => document.getElementById(i), WD = '日一二三四五六', trial = typeof FORM_SAMPLE !== 'undefined', cfg = Api.dec(location.hash.replace(/^#/, ''));
 let F, store = '', name = '', days = new Set(), busy = false, again = '';
@@ -74,7 +82,7 @@ $('again').onclick = () => { $('done').hidden = true; $('form').hidden = false; 
   $('trial').hidden = !trial;
   const r = trial ? { ok: true, form: FORM_SAMPLE } : cfg ? await Api.call(cfg, { action: 'form' }) : { ok: false, error: '連結不完整，請從 LINE 重新點一次排班人員傳的連結' };
   if (!r.ok) { $('sub').textContent = ''; return err(r.error); }
-  F = r.form; $('ttl').textContent = `${mon()} 月不能排班的日子`; $('sub').textContent = F.deadline ? `請在 ${+F.deadline.slice(5, 7)}/${+F.deadline.slice(8)} 前填好` : '填好按送出';
+  F = r.form; $('ttl').textContent = `${mon()} 月不能排班的日子`; $('sub').textContent = F.deadline ? `請在 ${Due.text(F.deadline)} 前填好` : '填好按送出';
   if (r.closed) return err('已經過了填寫期限，請直接跟排班人員說');
   const o = Store.get('duty-fill'); if (o && F.staff.some(s => s.name === o.name && s.store === o.store)) { store = o.store; name = o.name; again = o.month === F.month && o.sent ? o.name : ''; }
   $('form').hidden = false; draw();

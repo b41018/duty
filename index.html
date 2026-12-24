@@ -39,6 +39,7 @@ aside h2{font-size:17px;margin:0 0 8px}.is{display:block;width:100%;text-align:l
 dialog{border:0;border-radius:10px;background:var(--card);color:var(--ink);padding:18px;width:min(640px,94vw);max-height:88dvh;overflow:auto}dialog::backdrop{background:rgba(20,16,10,.55)}dialog h2{font:700 21px/1.4 var(--serif);margin:0 0 10px}dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap;position:sticky;bottom:-18px;background:var(--card);padding:10px 0}
 .st{display:grid;grid-template-columns:1fr 92px auto;gap:6px 8px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}.st .o{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px 16px}.st label{display:flex;align-items:center;gap:6px;font-size:15px;min-height:44px}.st input[type=checkbox]{width:22px;min-height:22px;height:22px}.st .b{display:flex;gap:4px}.st .b button{padding:0;width:44px}.st input,.st select{width:100%}
 .pr{display:flex;gap:8px;margin-bottom:8px;align-items:center}.pr select{flex:1;min-width:0}
+.due{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.due input{flex:1 1 150px}.due select{flex:1 1 130px}
 .big{display:grid;grid-template-columns:1fr 1fr;gap:8px}.big button{min-height:54px}textarea{width:100%;font:inherit;border:1px solid var(--line2);border-radius:6px;background:var(--field);padding:10px}
 #prog{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:14px 0}#prog i{display:block;height:100%;background:var(--indigo2);width:0;transition:width .3s}
 /* 整頁模式：依視窗大小算出列高和字級（--rh --fs --hh --hf --dw 由 app.js 設定） */
@@ -549,6 +550,14 @@ g.DutyExport = { model, xlsx, png };
   }
 };
 const Store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+// 期限：「2027-01-25 18:00」；舊資料只有日期，等於當天結束。一律台北時間
+const Due = {
+  now(ms = Date.now()) { return new Date(ms + 288e5).toISOString().slice(0, 16).replace('T', ' '); },
+  full: d => d && d.length === 10 ? d + ' 23:59' : d || '',
+  time(t) { const h = +t.slice(0, 2); return `${h < 12 ? '上午' : h === 12 ? '中午' : h < 18 ? '下午' : '晚上'} ${h % 12 || 12}:${t.slice(3)}`; },
+  text(d) { const [y, m, x] = d.slice(0, 10).split('-').map(Number); return `${m}/${x}（${'日一二三四五六'[new Date(y, m - 1, x).getDay()]}）${d.length > 10 ? Due.time(d.slice(11)) : ''}`; }
+};
 </script><script></script><script>(() => {
 'use strict';
 const D = Duty, $ = i => document.getElementById(i), trial = typeof SEED !== 'undefined';
@@ -707,16 +716,52 @@ function out(kind) {
 }
 
 /* ---------- 開放填假、設定 ---------- */
-function openDlg() {
-  const def = D.ymd(D.addMonth(m, -1), 25), now = new Date(), t = `${now.getFullYear()}-${D.pad(now.getMonth() + 1)}-${D.pad(now.getDate())}`, dl = el('input', { type: 'date', value: def > t ? def : '', min: t }), res = el('div');
-  const b = el('button', { className: 'pri', on: async () => {
-    if (trial) return res.replaceChildren(el('p', {}, '試用版還沒上網，所以沒有連結。正式版會在這裡產生要貼到 LINE 的文字。填假畫面請看另一個試用檔。'));
-    b.disabled = true; const types = {}, names = {}; for (let d = 1; d <= D.dim(m); d++) { types[d] = D.dayType(st, m, d); const q = M().notes[d] || D.HOL[D.ymd(m, d)]; if (q) names[d] = q; }
-    const r = await Api.call(cfg, { action: 'open', month: m, deadline: dl.value, types, names, staff: D.active(st, m).map(s => ({ name: s.name, store: s.store })) }); b.disabled = false; if (!r.ok) return res.replaceChildren(el('p', {}, r.error));
-    const url = new URL('fill.html', location.href.split('#')[0]).href + '#' + Api.enc({ u: cfg.u, k: r.fillKey }), a = el('textarea', { rows: 6, readOnly: true, value: `${+m.slice(5)} 月要排班了，請點連結填「不能排班的日子」${dl.value ? `，${+dl.value.slice(5, 7)}/${+dl.value.slice(8)} 前填好` : ''}。整個月都可以排的也要按送出。\n${url}` });
-    res.replaceChildren(el('p', {}, '開放了，把這段貼到 LINE 群組：'), a, el('button', { on: async () => { try { await navigator.clipboard.writeText(a.value); toast('已複製'); } catch (e) { a.select(); } } }, '複製'));
-  } }, '開放填寫');
-  dialog(`開放 ${+m.slice(5)} 月填假`, el('p', {}, '同事點連結、選店別和名字，再點月曆上不能排的日子。同一時間只開放一個月。'), el('label', {}, '最後期限（可不填） ', dl), res, acts(el('button', { on: close }, '關閉'), b));
+async function copyText(ta) {
+  try { await navigator.clipboard.writeText(ta.value); return true; } catch (e) { ta.focus(); ta.select(); try { return document.execCommand('copy'); } catch (x) { return false; } }
+}
+async function openDlg() {
+  if (trial) return dialog('開放填假', el('p', {}, '試用版還沒上網，所以沒有連結。正式版會在這裡產生要貼到 LINE 的文字。填假畫面請看另一個試用檔。'), acts(el('button', { on: close }, '關閉')));
+  const tip = el('p', {}, '查詢目前開放狀況…'); dialog(`開放 ${+m.slice(5)} 月填假`, tip); const at = m, r = await Api.call(cfg, { action: 'form' });
+  if (!tip.isConnected || !$('dlg').open || at !== m) return; if (!r.ok && !/還沒開放/.test(r.error)) return ask('查不到開放狀況', r.error, [['關閉'], ['再試一次', openDlg]]);
+  openForm(r.ok ? r.form : null);
+}
+// F＝目前開放的內容；say、text＝剛開放完要顯示的話和訊息
+function openForm(F, say = '', text = '', warn = false) {
+  const mon = x => +x.slice(5) + ' 月', now = Due.now(), mine = F && F.month === m, due = F ? Due.full(F.deadline) : '', live = F && (!due || (F.deadline.length > 10 ? due > now : F.deadline >= now.slice(0, 10)));
+  const types = {}, names = {}; for (let d = 1; d <= D.dim(m); d++) { types[d] = D.dayType(st, m, d); const q = M().notes[d] || D.HOL[D.ymd(m, d)]; if (q) names[d] = q; }
+  const staff = D.active(st, m).map(s => ({ name: s.name, store: s.store })), same = (a, b) => { const f = o => JSON.stringify(Object.entries(o).map(([k, v]) => k + JSON.stringify(v)).sort()); return f(a) === f(b); };
+  const moved = mine && !(same(F.types, types) && same(F.names, names) && same(Object.fromEntries(F.staff.map(s => [s.name, s.store])), Object.fromEntries(staff.map(s => [s.name, s.store]))));
+  const def = D.ymd(D.addMonth(m, -1), 25) + ' 18:00', init = mine && live && due ? due : def > now ? def : Due.now(Date.now() + 3 * 864e5).slice(0, 10) + ' 18:00';
+  const hours = [...Array(16)].map((_, i) => D.pad(i + 8) + ':00').concat('23:59'); if (!hours.includes(init.slice(11))) hours.push(init.slice(11));
+  const dl = el('input', { type: 'date', value: init.slice(0, 10), min: now.slice(0, 10), ariaLabel: '期限日期' }), tm = el('select', { ariaLabel: '期限時間' }, ...hours.sort().map(h => el('option', { value: h, selected: h === init.slice(11) }, Due.time(h))));
+  const url = new URL('fill.html', location.href.split('#')[0]).href + '#' + Api.enc({ u: cfg.u, k: cfg.f }), val = () => dl.value ? dl.value + ' ' + tm.value : '', line = v => `期限：${Due.text(v)} 前`;
+  const msg = v => `大家開始排 ${mon(m)}的班囉！\n請點下面連結，填「不能排班的日子」\n${line(v)}\n整個月都可以排的，也要按送出\n${url}`;
+  const ta = el('textarea', { rows: 8, value: text || msg(init), ariaLabel: '要貼到 LINE 的訊息' }), res = el('div', { ariaLive: 'polite' }, ...(say ? [el('div', { className: 'say' + (warn ? ' e' : '') }, say)] : [])), go = el('button', { className: 'pri' });
+  const copyOnly = () => mine && live && !moved && val() === due, lab = () => { go.disabled = !val(); go.textContent = !mine || !live ? `開放 ${mon(m)}並複製訊息` : copyOnly() ? '複製訊息' : '更新並複製訊息'; };
+  dl.onchange = tm.onchange = () => { const v = val(); res.replaceChildren(); if (v) { const t = ta.value; const k = /^期限：(.*?前|.*$)/m; ta.value = k.test(t) ? t.replace(k, line(v)) : t.includes(url) ? t.replace(url, line(v) + '\n' + url) : t.trim() + '\n' + line(v); } lab(); }; lab();
+  go.onclick = async () => {
+    const v = val(), bad = t => res.replaceChildren(el('div', { className: 'say e' }, t)), only = copyOnly(); if (!only && v <= Due.now()) return bad('期限已經過了，請選晚一點的時間');
+    if (!ta.value.includes(url)) ta.value = ta.value.trim() + '\n' + url;
+    const c = copyText(ta), tip = ok => ok ? '訊息已複製，到 LINE 群組貼上就好。' : '沒辦法自動複製，請點上面的文字，全選後複製。'; // 先複製：手機只准在剛按下時複製
+    const at = m, key = x => x ? JSON.stringify([x.month, x.deadline, x.types, x.names, x.staff]) : '', here = () => go.isConnected && $('dlg').open && m === at, ask1 = () => Api.call(cfg, { action: 'form' }), none = q => !q.ok && /還沒開放/.test(q.error);
+    const fail = t => { if (!here()) return toast(t, null, 9000); for (const x of [go, dl, tm]) x.disabled = false; ta.readOnly = false; lab(); bad(t); };
+    for (const x of [go, dl, tm]) x.disabled = true; ta.readOnly = true; go.textContent = only ? '確認中…' : '開放中…';
+    let q = await ask1(); const ok = await c; if (!q.ok && !none(q)) return fail(`連不上後台，訊息先不要貼。${q.error}`);
+    if (key(q.form) !== key(F)) { const t = '另一台裝置剛改過開放的內容，訊息先不要貼。請看過再按一次。'; return here() ? openForm(q.form || null, t, '', true) : toast(t, null, 9000); }
+    if (only) { fail(''); return here() && res.replaceChildren(el('div', { className: 'say' }, tip(ok))); }
+    const r = await Api.call(cfg, { action: 'open', month: at, deadline: v, types, names, staff });
+    if (!r.ok) { // 斷線時後台可能其實已經收到，再查一次才下結論
+      if (r.net) { q = await ask1(); if (!q.ok && !none(q)) return fail('網路斷了，不確定有沒有開放成功。訊息先不要貼，等網路恢復再按一次。'); }
+      if (!r.net || key(q.form) !== key({ month: at, deadline: v, types, names, staff })) return fail(`沒有開放成功，訊息先不要貼。${r.error}`);
+    }
+    if (!here()) return toast(`${mon(at)}已開放填假。${ok ? '訊息已複製。' : '要訊息請再按「1 開放填假」。'}`);
+    openForm({ month: at, deadline: v, types, names, staff }, `${mon(at)}已開放填假。${tip(ok)}`, ta.value);
+  };
+  const w = [];
+  if (mine) w.push(live ? `${mon(m)}正在開放填假${due ? `，到 ${Due.text(F.deadline)}` : ''}。${moved ? '名單或假日有改過，按「更新並複製訊息」同事才看得到。' : ''}` : `${mon(m)}的填假已經截止，要再開放請選新的期限。`);
+  else if (live) w.push(`現在開放的是 ${mon(F.month)}${due ? `（到 ${Due.text(F.deadline)}）` : ''}。開放 ${mon(m)}後，${mon(F.month)}就不能再填，以前傳的連結也會變成填 ${mon(m)}。`);
+  if (Object.values(M().sched).some(x => Object.keys(x).length)) w.push(`${mon(m)}已經有班表。之後填的假要再按「匯入」才會進來，也不會自動重排。`);
+  dialog(`開放 ${mon(m)}填假`, ...w.map(t => el('p', {}, t)), el('div', { className: 'due' }, el('span', {}, '填到'), dl, tm), el('p', {}, '貼到 LINE 的訊息（可以自己改字）：'), ta, res, acts(el('button', { on: close }, '關閉'), go));
 }
 /* ---------- 其他需求：打一句話，先看程式的理解再套用 ---------- */
 function needDlg() {
