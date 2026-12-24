@@ -16,7 +16,7 @@ main{max-width:520px;margin:0 auto;padding:16px 16px 130px}
 section{margin-bottom:24px}h2{font-size:17px;margin:0 0 8px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.names{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .pick{min-height:52px;font-size:17px;padding:6px}.pick[aria-pressed=true]{background:var(--indigo2);border-color:var(--indigo2);color:var(--on);font-weight:700}
-.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.cal i{font-style:normal;text-align:center;font-size:14px;color:var(--mute)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.cal i{font-style:normal;text-align:center;font-size:14px;color:var(--mute)}
 .day{min-height:54px;padding:2px;font-size:18px;line-height:1.15;display:flex;flex-direction:column;align-items:center;justify-content:center;border-color:var(--line)}
 .day small{font-size:12px;min-height:14px;color:var(--mute);white-space:nowrap}.day.H{background:var(--hol)}.day.H small{color:var(--ink)}
 .day.X{background:var(--card2);color:var(--faint)}.day[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700}.day[aria-pressed=true] small{color:#fff}
@@ -64,7 +64,7 @@ function draw() {
   const [y, m] = F.month.split('-').map(Number), first = new Date(y, m - 1, 1).getDay(), last = new Date(y, m, 0).getDate(), c = [];
   for (const w of WD) { const i = document.createElement('i'); i.textContent = w; c.push(i); }
   for (let i = 0; i < first; i++) c.push(document.createElement('span'));
-  for (let d = 1; d <= last; d++) { const t = F.types[d] || 'W', on = days.has(d), b = btn('', on, () => { on ? days.delete(d) : days.add(d); draw(); $('cal').children[7 + first + d - 1].focus({ preventScroll: true }); }, 'day ' + t); b.append(d); const s = document.createElement('small'); s.textContent = on ? '不能排' : t === 'X' ? '全店休' : (F.names[d] || '').slice(0, 4); b.append(s); b.disabled = t === 'X'; b.setAttribute('aria-label', `${m} 月 ${d} 日${on ? '，不能排' : ''}`); c.push(b); }
+  for (let d = 1; d <= last; d++) { const t = F.types[d] || 'W', on = days.has(d), b = btn('', on, () => { on ? days.delete(d) : days.add(d); draw(); $('cal').children[7 + first + d - 1].focus({ preventScroll: true }); }, 'day ' + t); b.append(d); const s = document.createElement('small'); s.textContent = on ? '不能排' : (F.names[d] || (t === 'X' ? '全店休' : '')).slice(0, 4); b.append(s); b.disabled = t === 'X'; b.setAttribute('aria-label', `${m} 月 ${d} 日${t === 'X' ? '，全店不排班' : ''}${on ? '，不能排' : ''}`); c.push(b); }
   $('cal').replaceChildren(...c); $('re').hidden = again !== name || days.size > 0;
   const v = [...days].sort((a, b) => a - b); $('sum').textContent = v.length ? `${name}，不能排：${v.map(d => m + '/' + d).join('、')}` : `${name}，還沒點任何日子`;
   $('send').textContent = v.length ? `送出 ${v.length} 天` : '我整個月都可以排，送出';

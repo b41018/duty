@@ -24,7 +24,7 @@ thead th{position:sticky;top:0;z-index:2;background:var(--card2);height:92px;ver
 thead th span{display:block;writing-mode:vertical-rl;margin:0 auto;letter-spacing:1px}thead th small{display:block;font-size:12px;font-weight:700}
 thead .F{box-shadow:inset 0 5px var(--ok)}thead .J{box-shadow:inset 0 5px var(--indigo2)}thead .off{background:#fff27a}thead .away{color:var(--faint);text-decoration:line-through}
 th.d{position:sticky;left:0;z-index:1;background:var(--card2);width:64px;min-width:64px}thead th.d{z-index:3}
-th.d button{width:100%;min-height:42px;border:0;border-radius:0;background:transparent;padding:0;line-height:1.15;font-weight:700}th.d small{display:block;font-size:12px;font-weight:400;white-space:nowrap;overflow:hidden;max-width:63px}
+th.d .dc{display:flex;flex-direction:column;justify-content:center;position:relative;min-height:42px;padding-right:8px;line-height:1.15;font-weight:700}th.d .dc::after{content:"";position:absolute;right:3px;top:50%;margin-top:-2px;border:4px solid transparent;border-top-color:var(--mute);border-bottom:0}th.d select{position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;border:0;opacity:0;cursor:pointer;font-size:16px}th.d:hover .dc{background:rgba(20,16,10,.08)}th.d:focus-within .dc{outline:3px solid var(--gold);outline-offset:-3px}th.d small{display:block;font-size:12px;font-weight:400;white-space:nowrap;overflow:hidden;max-width:63px}
 tr.H td,tr.H th.d{background:var(--hol)}tr.X td,tr.X th.d{background:#a9cde2}tr.M th.d{background:#c5dfa8}
 td button{width:100%;min-width:50px;min-height:42px;border:2px solid transparent;border-radius:6px;background:transparent;padding:0;font-size:14px;line-height:1.15;display:block;position:relative}
 td button.l{color:var(--mute)}td button.no{color:var(--faint);font-size:12px}thead .nb span{text-decoration:underline;text-decoration-color:var(--bad);text-decoration-thickness:2px}
@@ -48,11 +48,11 @@ td button .m{display:none}
 @media(pointer:fine){.fit header button,.fit .steps button,.fit .modes button{min-height:34px;padding:3px 12px;font-size:15px}.fit header h1{font-size:19px}}
 .fit #wrap{overflow:auto}.fit table{width:100%;table-layout:fixed}
 .fit thead th{height:var(--hh);font-size:var(--hf);line-height:1.05;padding:6px 0 1px;overflow:hidden}.fit thead th span{letter-spacing:0}.fit thead th small{display:none}.fit thead .off{width:calc(var(--hf) + 6px)}
-.fit th.d,.fit thead th.d{width:var(--dw);min-width:0}.fit th.d button{min-height:0;height:calc(var(--rh) - 1px);font-size:var(--fs);line-height:1;white-space:nowrap;overflow:hidden}.fit th.d small{display:inline;font-size:.82em;margin-left:4px}
+.fit th.d,.fit thead th.d{width:var(--dw);min-width:0}.fit th.d .dc{flex-direction:row;align-items:center;min-height:0;height:calc(var(--rh) - 1px);font-size:var(--fs);line-height:1;white-space:nowrap;overflow:hidden}.fit th.d small{font-size:.82em;line-height:1.2;margin-left:4px;text-overflow:ellipsis}.fit th.d small:empty{display:none}
 .fit td,.fit th.d{line-height:1;font-size:var(--fs)}.fit td{height:var(--rh)}.fit td button{min-width:0;min-height:0;height:calc(var(--rh) - 1px);font-size:var(--fs);line-height:1;border-width:1px;border-radius:3px;white-space:nowrap;overflow:hidden}.fit td button br{display:none}
 .fit td button.k::after{width:5px;height:5px;right:1px;top:1px;border-width:0}.fit td button.sel{outline-width:3px}
 .fit tfoot td,.fit tfoot th.d{height:var(--rh);font-size:var(--fs);line-height:1}
-.fit.mini td button .f{display:none}.fit.mini td button .m{display:inline}.fit.mini th.d small{display:none}
+.fit.mini td button .f{display:none}.fit.mini td button .m{display:inline}.fit.mini th.d small{display:none}.fit.mini th.d .dc{padding-right:5px}.fit.mini th.d .dc::after{right:1px;border-width:3px 3px 0}
 @media(min-width:1181px){body.fit{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto auto minmax(0,1fr)}.fit header,.fit .trial,.fit .body{grid-column:1/-1}.fit header{grid-row:1}.fit .trial{grid-row:2}.fit .steps{grid-row:3;grid-column:1;border-bottom:1px solid var(--line)}.fit .modes{grid-row:3;grid-column:2;justify-content:flex-end;border-top:0;border-bottom:1px solid var(--line);padding-bottom:4px}.fit .modes p{display:none}.fit .body{grid-row:4}}
 #more{display:none}
 @media(max-width:1180px){.body{flex-direction:column}aside{width:auto;border:0;border-top:1px solid var(--line);max-height:34dvh;padding:8px 12px}aside h2{margin:0;display:flex;justify-content:space-between;align-items:center;font-size:16px}#more{display:block;padding:4px 12px;min-height:40px}aside:not(.open) #iss{display:none}.modes p{display:none}#save{font-size:13px}header{gap:0;padding-left:4px;padding-right:4px}header button{padding:4px 8px}header h1{min-width:104px;font-size:19px}}
@@ -575,7 +575,7 @@ async function flush() {
   if (saving || !dirty.size) return; saving = true;
   while (dirty.size) {
     const k = [...dirty][0]; dirty.delete(k); const r = await Api.call(cfg, { action: 'save', name: k, json: part(k), base: rev[k] || 0 });
-    if (r.ok) { rev[k] = r.rev; continue; }
+    if (r.ok) { rev[k] = r.rev; if (k !== 'main') syncP = syncP.then(() => syncDays(k.slice(2))); continue; }
     dirty.add(k); saving = false; status('還沒存好');
     if (r.conflict) {
       const pick = mine => async () => { const a = await Api.call(cfg, { action: 'load' }); if (!a.ok) return toast(a.error, ['重試', flush]); const q = a.data[k]; rev[k] = q ? q.rev : 0; if (!mine) { dirty.delete(k); if (q) k === 'main' ? Object.assign(st, q.json) : st.months[k.slice(2)] = q.json; undo = []; sel = null; render(); } if (dirty.size) flush(); else status('已存檔'); };
@@ -585,14 +585,28 @@ async function flush() {
   }
   saving = false; status('已存檔');
 }
+// 同事填假頁看到的日期類型和備註。正在開放的月份改了日期，就自動把填假頁一起更新
+let syncP = Promise.resolve(), seen = {};
+const formDays = (S, mm) => { const types = {}, names = {}, nt = (S.months[mm] || {}).notes || {}; for (let d = 1; d <= D.dim(mm); d++) { types[d] = D.dayType(S, mm, d); const q = nt[d] || D.HOL[D.ymd(mm, d)]; if (q) names[d] = q; } return { types, names }; };
+const daySig = (S, mm) => JSON.stringify(formDays(S, mm));
+async function syncDays(mm) {
+  if (dirty.has('m:' + mm)) return; // 又改了還沒存好，等那次存完再同步
+  const now = formDays(st, mm), sig = JSON.stringify(now); if (sig === (seen[mm] || daySig(blank(), mm))) return;
+  const bad = e => toast(`同事的填假頁還沒更新日期：${e}`, ['重試', () => { syncP = syncP.then(() => syncDays(mm)); }], 9000), q = await Api.call(cfg, { action: 'form' });
+  if (!q.ok && !/還沒開放/.test(q.error)) return bad(q.error);
+  if (q.ok && q.form.month === mm && !q.closed && JSON.stringify({ types: q.form.types, names: q.form.names }) !== sig) { const r = await Api.call(cfg, { action: 'open', month: mm, deadline: q.form.deadline, staff: q.form.staff, ...now }); if (!r.ok) return bad(r.error); if (!dirty.size) status('填假頁已更新'); }
+  seen[mm] = sig;
+}
 async function load() {
   busy = true; dialog('讀取班表中…', el('p', {}, '大約 2 到 5 秒。')).oncancel = e => e.preventDefault();
   const r = await Api.call(cfg, { action: 'load' }); busy = false; close(); if (!r.ok) { status('讀取失敗'); return ask('讀不到資料', r.error, [['再試一次', load]]); }
   st = blank(); rev = {}; cfg.f = r.fillKey; for (const k in r.data) { rev[k] = r.data[k].rev; if (k === 'main') Object.assign(st, r.data[k].json); else if (k.startsWith('m:')) st.months[k.slice(2)] = r.data[k].json; }
+  seen = {}; for (const mm in st.months) seen[mm] = daySig(st, mm);
+  const op = r.data.open && r.data.open.json.month; if (op && st.months[op]) { seen[op] = '-'; syncP = syncP.then(() => syncDays(op)); } // 上次沒同步成功的，開啟時補上
   undo = []; sel = null; status('已存檔'); render(); if (!st.staff.length) settings();
 }
 const snap = () => { undo.push({ m, j: JSON.stringify(M()) }); if (undo.length > 60) undo.shift(); };
-function edit(f) { if (busy) return; sel = null; snap(); f(M()); touch('m:' + m); render(); }
+function edit(f) { if (busy) return; sel = null; $('toast').hidden = true; snap(); f(M()); touch('m:' + m); render(); }
 function doUndo() { if (busy) return; const u = undo.pop(); if (!u) return; m = u.m; st.months[m] = JSON.parse(u.j); sel = null; touch('m:' + m); render(); toast('已復原上一步'); }
 
 /* ---------- 畫面 ---------- */
@@ -609,7 +623,7 @@ function render() {
   const rows = [];
   for (let d = 1; d <= nd; d++) {
     const t = D.dayType(st, m, d), lu = D.lunar(m, d), note = x.notes[d] || D.HOL[D.ymd(m, d)] || lu;
-    const tr = el('tr', { className: t + (lu ? ' M' : ''), id: 'r' + d }, el('th', { className: 'd' }, el('button', { on: () => dayDlg(d), ariaLabel: `${d} 日設定` }, `${d} ${D.WD[D.wd(m, d)]}`, el('small', {}, note || ''))));
+    const tr = el('tr', { className: t + (lu ? ' M' : ''), id: 'r' + d }, el('th', { className: 'd' }, el('div', { className: 'dc', title: note || '' }, `${d} ${D.WD[D.wd(m, d)]}`, el('small', {}, note || '')), daySel(d, t)));
     for (const s of P) {
       if (s.off && !D.duty(st, m, d, s.name)) { tr.append(el('td')); continue; }
       const u = D.duty(st, m, d, s.name), l = D.onLeave(st, m, d, s.name), ask = D.asked(st, m, d, s.name), k = d + '|' + s.name, b = el('button', { className: [u ? 'on ' + u.s : ask ? 'l' : l ? 'no' : '', x.lock[k] ? 'k' : '', u && mark[k] || '', sel === k ? 'sel' : ''].join(' ') });
@@ -635,7 +649,7 @@ function layout() {
   const B = document.body, w = $('wrap'); B.classList.toggle('fit', fit); B.classList.remove('mini'); $('fit').textContent = fit ? '放大' : '整頁'; $('fit').setAttribute('aria-pressed', String(fit)); if (!fit) return;
   const W = w.clientWidth, H = w.clientHeight, n = D.cols(st, m).length, R = D.dim(m) + 3; if (!W || !H) return;
   let hh = Math.max(40, Math.min(84, H * .09)); const rh = Math.max(12, Math.floor((H - hh - 2) / R)); hh = Math.max(hh, Math.min(96, H - rh * R - 2));
-  const wide = W >= 760, dw = wide ? 88 : 34, cw = (W - dw) / Math.max(1, n), full = Math.min(15, rh * .7, (cw - 5) / 3), mini = full < 8.5, fs = mini ? Math.max(8, Math.min(15, rh * .72, cw * .75)) : full;
+  const wide = W >= 760, dw = W >= 1100 ? 122 : wide ? 98 : 43, cw = (W - dw) / Math.max(1, n), full = Math.min(15, rh * .7, (cw - 5) / 3), mini = full < 8.5, fs = mini ? Math.max(8, Math.min(15, rh * .72, cw * .75)) : full;
   B.classList.toggle('mini', mini); for (const [k, v] of [['--rh', rh], ['--hh', hh], ['--hf', Math.min(16, (hh - 9) / 3.3, cw * .8)], ['--fs', fs], ['--dw', dw]]) w.style.setProperty(k, v + 'px');
 }
 const setFit = v => { fit = v; Store.set('duty-fit', v); render(); };
@@ -671,10 +685,23 @@ function tapRole(d, n) {
   const opt = H ? [['J', '+'], ['J', '-'], ['F', '+'], ['F', '-']] : [['J', ''], ['F', '']];
   dialog(`${n} ${d} 日`, el('div', { className: 'big' }, ...opt.map(([s, r]) => el('button', { className: u.s === s && u.r === r ? 'pri' : '', on: () => { close(); edit(x => { const row = x.sched[d], other = Object.keys(row).find(q => q !== n && row[q].s === s && row[q].r === r); if (other) { row[other] = { ...u }; x.lock[d + '|' + other] = 1; } row[n] = { s, r }; x.lock[d + '|' + n] = 1; }); warn(d, n, '改好了'); } }, D.STORE[s] + (r === '+' ? '正' : r === '-' ? '副' : '')))), acts(el('button', { on: close }, '關閉')));
 }
-function dayDlg(d) {
-  const t = D.dayType(st, m, d), i = el('input', { value: M().notes[d] || '', maxLength: 10, placeholder: '例如：員工旅遊', style: 'width:100%' });
-  const setT = v => { close(); edit(x => { x.types[d] = v; x.notes[d] = i.value.trim(); if (!x.notes[d]) delete x.notes[d]; const row = x.sched[d] || {}; if (v === 'X') { x.sched[d] = {}; for (const k in x.lock) if (parseInt(k) === d) delete x.lock[k]; } else for (const n in row) if (v === 'W') row[n].r = ''; else if (!row[n].r) row[n].r = Object.keys(row).some(q => q !== n && row[q].s === row[n].s && row[q].r === '+') ? '-' : '+'; }); };
-  dialog(`${+m.slice(5)}/${d}（${D.WD[D.wd(m, d)]}）`, el('p', {}, '這天要怎麼排？'), el('div', { className: 'big' }, ...[['W', '平日：每店 1 人'], ['H', '假日：每店 2 人'], ['X', '全店不排']].map(([v, l]) => el('button', { className: t === v ? 'pri' : '', on: () => setT(v) }, l))), el('p', {}, '備註'), i, acts(el('button', { on: () => { close(); } }, '取消'), el('button', { className: 'pri', on: () => setT(t) }, '存備註')));
+// 日期格是下拉選單（透明的 select 蓋在日期上）；選項前的標題寫日期，格子小點錯也看得出來
+const DAYS = [['W', '平日（1 人）'], ['H', '假日（2 人）'], ['X', '不排人員']], dayName = d => `${+m.slice(5)}/${d}（${D.WD[D.wd(m, d)]}）`;
+function daySel(d, t) {
+  const s = el('select', { ariaLabel: `${dayName(d)}要怎麼排` }, el('optgroup', { label: dayName(d) }, ...DAYS.map(([v, l]) => el('option', { value: v, selected: v === t }, l)), el('option', { value: 'N' }, '寫備註（團康等）')));
+  s.onchange = () => { const v = s.value; if (v === 'N' || busy) { s.value = t; return busy || noteDlg(d); } setDay(d, v); }; return s;
+}
+function setDay(d, v) {
+  const had = Object.keys(M().sched[d] || {}).length;
+  edit(x => { x.types[d] = v; const row = x.sched[d] || {}; if (v === 'X') { x.sched[d] = {}; for (const k in x.lock) if (parseInt(k) === d) delete x.lock[k]; } else if (v === 'W') for (const n in row) row[n].r = ''; else { const F = D.ctx(st, m).force, o = n => F[n] === '+' ? 0 : F[n] ? 2 : 1; for (const n of Object.keys(row).sort((a, b) => o(a) - o(b))) if (!row[n].r) row[n].r = F[n] || (Object.keys(row).some(q => q !== n && row[q].s === row[n].s && row[q].r === '+') ? '-' : '+'); } });
+  $('r' + d).querySelector('select').focus({ preventScroll: true });
+  const any = Object.values(M().sched).some(r => Object.keys(r).length), off = any && v !== 'X' && E.issues.some(i => i.tier === 1 && i.d === d);
+  toast(`${dayName(d)}改成${DAYS.find(q => q[0] === v)[1]}${v === 'X' && had ? `，原本的 ${had} 個班拿掉了` : off ? '，這天的班要再調整' : ''}`, ['復原', doUndo]);
+}
+function noteDlg(d) {
+  const i = el('input', { value: M().notes[d] || '', maxLength: 10, placeholder: '例如：團康', ariaLabel: '備註', style: 'width:100%' }), save = () => { close(); const v = i.value.trim(); if (v !== (M().notes[d] || '')) edit(x => { if (v) x.notes[d] = v; else delete x.notes[d]; }); };
+  i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save(); } };
+  dialog(`${dayName(d)}備註`, el('p', {}, '會寫在日期旁邊，匯出的圖片和 Excel 也看得到。最多 10 個字。'), i, acts(el('button', { on: close }, '取消'), el('button', { className: 'pri', on: save }, '存備註'))); i.focus();
 }
 
 /* ---------- 匯入、排班、匯出 ---------- */
@@ -721,14 +748,15 @@ async function copyText(ta) {
 }
 async function openDlg() {
   if (trial) return dialog('開放填假', el('p', {}, '試用版還沒上網，所以沒有連結。正式版會在這裡產生要貼到 LINE 的文字。填假畫面請看另一個試用檔。'), acts(el('button', { on: close }, '關閉')));
-  const tip = el('p', {}, '查詢目前開放狀況…'); dialog(`開放 ${+m.slice(5)} 月填假`, tip); const at = m, r = await Api.call(cfg, { action: 'form' });
+  const tip = el('p', {}, '查詢目前開放狀況…'); dialog(`開放 ${+m.slice(5)} 月填假`, tip); const at = m; clearTimeout(timer); while (saving) await new Promise(r => setTimeout(r, 100)); await flush(); await syncP; // 剛改的日期先存好、同步好
+  if (dirty.size) return tip.isConnected && close(); const r = await Api.call(cfg, { action: 'form' });
   if (!tip.isConnected || !$('dlg').open || at !== m) return; if (!r.ok && !/還沒開放/.test(r.error)) return ask('查不到開放狀況', r.error, [['關閉'], ['再試一次', openDlg]]);
   openForm(r.ok ? r.form : null);
 }
 // F＝目前開放的內容；say、text＝剛開放完要顯示的話和訊息
 function openForm(F, say = '', text = '', warn = false) {
   const mon = x => +x.slice(5) + ' 月', now = Due.now(), mine = F && F.month === m, due = F ? Due.full(F.deadline) : '', live = F && (!due || (F.deadline.length > 10 ? due > now : F.deadline >= now.slice(0, 10)));
-  const types = {}, names = {}; for (let d = 1; d <= D.dim(m); d++) { types[d] = D.dayType(st, m, d); const q = M().notes[d] || D.HOL[D.ymd(m, d)]; if (q) names[d] = q; }
+  const { types, names } = formDays(st, m);
   const staff = D.active(st, m).map(s => ({ name: s.name, store: s.store })), same = (a, b) => { const f = o => JSON.stringify(Object.entries(o).map(([k, v]) => k + JSON.stringify(v)).sort()); return f(a) === f(b); };
   const moved = mine && !(same(F.types, types) && same(F.names, names) && same(Object.fromEntries(F.staff.map(s => [s.name, s.store])), Object.fromEntries(staff.map(s => [s.name, s.store]))));
   const def = D.ymd(D.addMonth(m, -1), 25) + ' 18:00', init = mine && live && due ? due : def > now ? def : Due.now(Date.now() + 3 * 864e5).slice(0, 10) + ' 18:00';
@@ -754,6 +782,7 @@ function openForm(F, say = '', text = '', warn = false) {
       if (r.net) { q = await ask1(); if (!q.ok && !none(q)) return fail('網路斷了，不確定有沒有開放成功。訊息先不要貼，等網路恢復再按一次。'); }
       if (!r.net || key(q.form) !== key({ month: at, deadline: v, types, names, staff })) return fail(`沒有開放成功，訊息先不要貼。${r.error}`);
     }
+    seen[at] = JSON.stringify({ types, names });
     if (!here()) return toast(`${mon(at)}已開放填假。${ok ? '訊息已複製。' : '要訊息請再按「1 開放填假」。'}`);
     openForm({ month: at, deadline: v, types, names, staff }, `${mon(at)}已開放填假。${tip(ok)}`, ta.value);
   };
