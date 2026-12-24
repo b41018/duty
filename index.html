@@ -385,9 +385,14 @@ function solve(st, m, opt = {}) {
   return { sched, v: best.v, rounds: n, ms: Date.now() - t0 };
 }
 
-// 農曆初二、十六提醒
+// 農曆初二、十六提醒。大小月照香港天文台對照表（1＝30 天、0＝29 天），從 2025-01-29（初一）排到 2040-12-04；
+// 不用瀏覽器內建的農曆，它把 2027 年春節算晚一天。超出範圍才退回內建的
+const L0 = 20117, LM = '1010010101110101001001110110100100110111010010011011010101001101011010101001101011010101001011011010100101011101010010101101101001001101110100100101111010010010111010101001011011010101001011010110';
 let lf; function lunar(m, d) {
-  try { lf = lf || new Intl.DateTimeFormat('en-u-ca-chinese', { day: 'numeric', timeZone: 'UTC' }); const x = +lf.formatToParts(new Date(ep(m, d) * 864e5)).find(p => p.type === 'day').value; return x === 2 ? '初二' : x === 16 ? '十六' : ''; } catch (e) { return ''; }
+  let e = ep(m, d) - L0, x = 0;
+  if (e >= 0) for (const c of LM) { const n = 29 + +c; if (e < n) { x = e + 1; break; } e -= n; }
+  if (!x) try { lf = lf || new Intl.DateTimeFormat('en-u-ca-chinese', { day: 'numeric', timeZone: 'UTC' }); x = +lf.formatToParts(new Date(ep(m, d) * 864e5)).find(p => p.type === 'day').value; } catch (e) { return ''; }
+  return x === 2 ? '初二' : x === 16 ? '十六' : '';
 }
 g.Duty = { HOL, STORE, WD, pad, ymd, ep, dim, wd, addMonth, dayType, duty, cols, isAway, active, onLeave, asked, ruleNo, rules, newbies, ctx, need, pairMap, evaluate, shortage, solve, lunar, build, cmp };
 })(typeof globalThis !== 'undefined' ? globalThis : self);
