@@ -27,7 +27,8 @@ th.d{position:sticky;left:0;z-index:1;background:var(--card2);width:64px;min-wid
 th.d button{width:100%;min-height:42px;border:0;border-radius:0;background:transparent;padding:0;line-height:1.15;font-weight:700}th.d small{display:block;font-size:12px;font-weight:400;white-space:nowrap;overflow:hidden;max-width:63px}
 tr.H td,tr.H th.d{background:var(--hol)}tr.X td,tr.X th.d{background:#a9cde2}tr.M th.d{background:#c5dfa8}
 td button{width:100%;min-width:50px;min-height:42px;border:2px solid transparent;border-radius:6px;background:transparent;padding:0;font-size:14px;line-height:1.15;display:block;position:relative}
-td button.l{color:var(--mute)}td button.on{font-weight:700;color:#fff}td button.J{background:var(--indigo2)}td button.F{background:var(--ok)}
+td button.l{color:var(--mute)}td button.no{color:var(--faint);font-size:12px}thead .nb span{text-decoration:underline;text-decoration-color:var(--bad);text-decoration-thickness:2px}
+.rl{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.rl p{flex:1;margin:0}.rl small{display:block;color:var(--mute);font-size:14px}.rl button{flex:none}.say{padding:8px 12px;border-radius:6px;margin:6px 0;background:var(--oksoft);color:var(--ok)}.say.e{background:var(--badsoft);color:var(--bad)}.say b{display:block;color:var(--ink);font-weight:400;font-size:14px}.sc{display:flex;gap:4px 18px;flex-wrap:wrap;margin:8px 0}.sc label{display:flex;gap:6px;align-items:center;min-height:44px}.sc input{width:20px;min-height:20px;height:20px}td button.on{font-weight:700;color:#fff}td button.J{background:var(--indigo2)}td button.F{background:var(--ok)}
 td button.bad{background:var(--bad);border-color:#fff;outline:2px solid var(--bad);outline-offset:-1px}td button.hint{border-color:var(--gold)}td button.sel{outline:4px solid var(--gold);outline-offset:-2px}
 td button.k::after{content:"";position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:var(--gold);border:1px solid var(--ink)}
 td button:disabled{opacity:1}tfoot td,tfoot th.d{background:var(--card2);height:32px;font-weight:700}tfoot tr:first-child>*{border-top:2px solid #b9a980}tfoot .hi{background:var(--badsoft);color:var(--bad)}
@@ -57,7 +58,7 @@ td button .m{display:none}
 </style></head><body>
 <header><button id="prev" aria-label="上個月">◀</button><h1 id="ttl"></h1><button id="next" aria-label="下個月">▶</button><span id="save" role="status"></span><button id="fit" aria-pressed="false">整頁</button><button id="set">設定</button></header>
 <div class="trial" id="trial" hidden>試用版：內建 12 月班表和示範的假，改的內容只留在這台裝置</div>
-<div class="steps"><button id="open">1 開放填假</button><button id="imp">2 匯入假表</button><button class="pri" id="auto">3 自動排班</button><button id="xl">匯出 Excel</button><button id="pic">匯出圖片</button><button id="undo">復原</button><button id="clr">清空班表</button></div>
+<div class="steps"><button id="open">1 開放填假</button><button id="imp">2 匯入假表</button><button id="need">其他需求</button><button class="pri" id="auto">3 自動排班</button><button id="xl">匯出 Excel</button><button id="pic">匯出圖片</button><button id="undo">復原</button><button id="clr">清空班表</button></div>
 <div class="body"><div id="wrap"><table><thead id="th"></thead><tbody id="tb"></tbody><tfoot id="tf"></tfoot></table></div><aside id="side"><h2><span id="ist"></span><button id="more">看內容</button></h2><div id="iss"></div></aside></div>
 <div class="modes" id="modes"></div><div id="toast" role="status" hidden></div><dialog id="dlg"></dialog>
 <script id="core">// 排班核心：日期、規則檢查、自動排班。瀏覽器、背景執行緒、node 測試共用。
@@ -84,18 +85,39 @@ const mo = (st, m) => st.months[m] || {};
 const CNY = /小年夜|除夕|初[一二三]|春節/; // 春節不排值班（使用者 2026-12-24 決定）；要排可在畫面點日期改
 const dayType = (st, m, d) => (mo(st, m).types || {})[d] || (CNY.test(HOL[ymd(m, d)] || '') ? 'X' : HOL[ymd(m, d)] || wd(m, d) % 6 === 0 ? 'H' : 'W');
 const duty = (st, m, d, n) => ((mo(st, m).sched || {})[d] || {})[n];
-const isAway = (st, m, n) => (mo(st, m).away || []).includes(n);
+// 其他需求（rules.js 判讀的結果）：st.rules 每月都有、months[m].rules 只有當月
+const rules = (st, m) => [...(st.rules || []), ...(mo(st, m).rules || [])].flatMap(x => x.r.map(q => ({ ...q, t: x.t })));
+const hit = (q, st, m, d) => !!(q.days && q.days.includes(d) || q.wd && q.wd.includes(wd(m, d)) || q.ty && q.ty === dayType(st, m, d));
+const isAway = (st, m, n) => (mo(st, m).away || []).includes(n) || rules(st, m).some(q => q.k === 'away' && q.n === n);
 const active = (st, m) => st.staff.filter(s => !s.off && !isAway(st, m, s.name));
-const onLeave = (st, m, d, n) => ((mo(st, m).leave || {})[n] || []).includes(d);
+const ruleNo = (st, m, d, n) => { const q = rules(st, m).find(q => q.k === 'no' && q.n === n && hit(q, st, m, d) !== !!q.not); return q ? q.t : ''; };
+const asked = (st, m, d, n) => ((mo(st, m).leave || {})[n] || []).includes(d); // 本人填的或手動標的假
+const onLeave = (st, m, d, n) => asked(st, m, d, n) || !!ruleNo(st, m, d, n);
+// 新人名單按月存；沒設定過的月份沿用最近一個月的
+function newbies(st, m) { const k = Object.keys(st.months).filter(x => x <= m && mo(st, x).newbie).sort().pop(); return k ? mo(st, k).newbie : []; }
+function ctx(st, m) {
+  const R = rules(st, m), nb = new Set([...newbies(st, m), ...R.filter(q => q.k === 'new').map(q => q.n)]), force = {}, ex = { T: new Set(), H: new Set(), W: new Set() }, all = (n, ...k) => k.forEach(x => ex[x].add(n));
+  for (const q of R) {
+    if (q.k === 'role') force[q.n] = q.r;
+    if (q.k === 'count' && q.hi === 0) q.ty === 'T' ? all(q.n, 'T', 'H', 'W') : all(q.n, 'T', q.ty);
+    if (q.k === 'no' && (q.ty || q.not || q.wd && q.wd.includes(0) && q.wd.includes(6))) all(q.n, 'T', 'H', 'W');
+  }
+  for (const n of nb) { force[n] = '-'; all(n, 'T', 'W'); }
+  const nosup = new Set([...nb, ...R.filter(q => q.k === 'nosup').map(q => q.n), ...st.staff.filter(s => s.noSupport).map(s => s.name)]);
+  return { nb, force, ex, nosup, count: R.filter(q => q.k === 'count'), apart: R.filter(q => q.k === 'apart'), must: R.filter(q => q.k === 'must') };
+}
+// 有班數上／下限的人：排到上限就不怪他比別人少，只排到下限就不怪他比別人多；其他情況照樣比
+// 總班數有上／下限時，假日和平日只有在總數真的跟別人差兩班以上（mn、mx＝大家總班數的最少、最多）才放寬
+const near = (L, c, k, low, mn, mx) => L.some(q => (q.ty === k || k === 'T' || q.ty === 'T' && (low ? c.T < mx - 1 : c.T > mn + 1)) && (low ? q.hi !== undefined && c[q.ty] >= q.hi : q.lo !== undefined && c[q.ty] <= q.lo));
 const need = t => t === 'H' ? 2 : t === 'W' ? 1 : 0;
 
 // 畫面和匯出共用的欄位：名單，加上已從名單刪除但這個月還有班的人
 function cols(st, m) { const k = new Set(st.staff.map(s => s.name)), r = [...st.staff], sc = mo(st, m).sched || {}; for (const d in sc) for (const n in sc[d]) if (!k.has(n)) { k.add(n); r.push({ name: n, store: sc[d][n].s, off: true, gone: true }); } return r; }
 
-// 本月有效的固定搭檔：兩人都在、同在建國
+// 本月有效的固定搭檔：兩人都在、同一店；「其他需求」寫的優先
 function pairMap(st, m) {
   const a = new Map(active(st, m).map(s => [s.name, s])), r = {};
-  for (const [x, y] of st.pairs || []) if (a.has(x) && a.has(y) && a.get(x).store === 'J' && a.get(y).store === 'J') { r[x] = y; r[y] = x; }
+  for (const [x, y] of [...rules(st, m).filter(q => q.k === 'pair').map(q => [q.a, q.b]).reverse(), ...(st.pairs || [])]) if (!r[x] && !r[y] && a.has(x) && a.has(y) && a.get(x).store === a.get(y).store) { r[x] = y; r[y] = x; }
   return r;
 }
 
@@ -104,7 +126,7 @@ function evaluate(st, m) {
   const out = [], nd = dim(m), pm = addMonth(m, -1), pd = dim(pm), pairs = pairMap(st, m), names = active(st, m).map(s => s.name);
   const byName = new Map(st.staff.map(s => [s.name, s]));
   const add = (tier, d, name, msg, bad = true) => out.push({ tier, d, name, msg, bad });
-  const sched = mo(st, m).sched || {};
+  const sched = mo(st, m).sched || {}, C = ctx(st, m);
   for (let d = 1; d <= nd; d++) {
     const t = dayType(st, m, d), row = sched[d] || {}, on = Object.keys(row);
     for (const s of ['J', 'F']) {
@@ -112,16 +134,21 @@ function evaluate(st, m) {
       if (p.length < k) add(1, d, '', `${d} 日${STORE[s]}少 ${k - p.length} 人`);
       if (p.length > k) add(1, d, p[p.length - 1], t === 'X' ? `${d} 日全店不排，但排了${p.join('、')}` : `${d} 日${STORE[s]}多 ${p.length - k} 人`);
       if (t === 'H' && p.length === 2 && p.map(n => row[n].r).sort().join('') !== '+-') add(1, d, p[0], `${d} 日${STORE[s]}的正副要一正一副`);
+      if (t === 'H' && p.length && p.every(n => C.nb.has(n))) add(1, d, p[0], `${d} 日${STORE[s]}只有新人（${p.join('、')}），沒有老手帶`);
     }
     for (const n of on) {
       const S = byName.get(n);
       if (!S || S.off || isAway(st, m, n)) add(1, d, n, `${n} 這個月不排班，但 ${d} 日有班`);
-      else if (row[n].s === 'F' && S.noSupport && S.store === 'J' || row[n].s === 'J' && S.noSupport && S.store === 'F') add(1, d, n, `${n} 不支援${STORE[row[n].s]}（${d} 日）`);
-      if (onLeave(st, m, d, n)) add(2, d, n, `${n} ${d} 日不能排，需要協調`);
+      else if (row[n].s !== S.store && C.nosup.has(n)) add(1, d, n, `${n} 不支援${STORE[row[n].s]}（${d} 日）`);
+      if (C.nb.has(n) && t === 'W') add(1, d, n, `${n} 是新人，平日不能單獨值班（${d} 日）`);
+      const rn = ruleNo(st, m, d, n); if (onLeave(st, m, d, n)) add(2, d, n, rn ? `${n} ${d} 日不能排（需求：${rn}）` : `${n} ${d} 日不能排，需要協調`);
+      if (t === 'H' && C.force[n] && row[n].r && row[n].r !== C.force[n]) add(4, d, n, `${n} 只當${C.force[n] === '+' ? '正' : '副'}，但 ${d} 日排成${row[n].r === '+' ? '正' : '副'}`);
       const yes = d > 1 ? duty(st, m, d - 1, n) : duty(st, pm, pd, n);
       if (yes) add(3, d, n, d > 1 ? `${n} ${d - 1}、${d} 日連兩天` : `${n} 上月底和 1 日連兩天`);
-      if (t === 'H' && row[n].s === 'J' && pairs[n] && !(row[pairs[n]] && row[pairs[n]].s === 'J')) add(4, d, n, `${d} 日${n}沒跟固定搭檔${pairs[n]}同班`);
+      if (t === 'H' && S && row[n].s === S.store && pairs[n] && !(row[pairs[n]] && row[pairs[n]].s === S.store)) add(4, d, n, `${d} 日${n}沒跟固定搭檔${pairs[n]}同班`);
     }
+    for (const q of C.apart) if (row[q.a] && row[q.b]) add(4, d, q.b, `${q.a}和${q.b} ${d} 日排在同一天（需求：${q.t}）`);
+    if (t !== 'X' && on.length) for (const q of C.must) if (hit(q, st, m, d) && !row[q.n] && names.includes(q.n)) add(2, d, q.n, `${q.n} ${d} 日要值班但沒排到（需求：${q.t}）`);
   }
   const stats = {};
   for (const s of cols(st, m)) {
@@ -129,12 +156,15 @@ function evaluate(st, m) {
     for (let d = 1; d <= nd; d++) { const x = duty(st, m, d, s.name); if (!x) continue; c.T++; c[dayType(st, m, d) === 'H' ? 'H' : 'W']++; if (x.r === '+') c.plus++; if (x.r === '-') c.minus++; if (x.s !== s.store) c.sup++; }
   }
   const total = names.reduce((a, n) => a + stats[n].T, 0);
+  const tt = names.filter(n => !C.ex.T.has(n)).map(n => stats[n].T), mn = Math.min(...tt), mx = Math.max(...tt);
+  for (const n in stats) { const L = C.count.filter(q => q.n === n); stats[n].lowOK = {}; stats[n].highOK = {}; for (const k of 'THW') { stats[n].lowOK[k] = C.ex[k].has(n) || near(L, stats[n], k, 1, mn, mx); stats[n].highOK[k] = C.ex[k].has(n) || near(L, stats[n], k, 0, mn, mx); } }
   if (total) {
+    for (const q of C.count) if (names.includes(q.n)) { const v = stats[q.n][q.ty], L = { T: '總共', H: '假日', W: '平日' }[q.ty]; if (q.hi !== undefined && v > q.hi || q.lo !== undefined && v < q.lo) add(4, 0, q.n, `${q.n}${L}排了 ${v} 班（需求：${q.t}）`); }
     for (const [k, lab] of [['T', '總班數'], ['H', '假日班'], ['W', '平日班']]) {
-      const v = names.map(n => stats[n][k]), lo = Math.min(...v), hi = Math.max(...v);
-      if (hi - lo > 1) add(5, 0, '', `${lab}不平均：最多 ${hi} 班（${names.filter(n => stats[n][k] === hi).join('、')}），最少 ${lo} 班（${names.filter(n => stats[n][k] === lo).join('、')}）`);
+      const A = names.filter(n => !stats[n].lowOK[k]), B = names.filter(n => !stats[n].highOK[k]); if (!A.length || !B.length) continue; const lo = Math.min(...A.map(n => stats[n][k])), hi = Math.max(...B.map(n => stats[n][k]));
+      if (hi - lo > 1) add(5, 0, '', `${lab}不平均：最多 ${hi} 班（${B.filter(n => stats[n][k] === hi).join('、')}），最少 ${lo} 班（${A.filter(n => stats[n][k] === lo).join('、')}）`);
     }
-    for (const n of names) if (!stats[n].H) add(5, 0, n, `${n} 沒有排到假日班`);
+    for (const n of names) if (!stats[n].H && !C.ex.H.has(n)) add(5, 0, n, `${n} 沒有排到假日班`);
   }
   // 跨月連續日期軸：上月 + 本月
   const axis = [];
@@ -154,7 +184,8 @@ function evaluate(st, m) {
   }
   // 正副輪流，接續上個月
   for (const n of names) {
-    let l = ''; for (const [mm, d] of axis) { const x = duty(st, mm, d, n); if (!x || !x.r) continue; if (x.r === l && mm === m) add(8, d, n, `${n} 連兩次假日都當${l === '+' ? '正' : '副'}（${d} 日）`, false); l = x.r; }
+    if (C.force[n]) continue; // 固定當正或副的人不用輪
+    let l = ''; for (const [mm, d] of axis) { const x = duty(st, mm, d, n); if (!x || !x.r) continue; if (x.r === l && mm === m && !Object.entries((mo(st, mm).sched || {})[d]).some(([q, y]) => q !== n && y.s === x.s && C.force[q])) add(8, d, n, `${n} 連兩次假日都當${l === '+' ? '正' : '副'}（${d} 日）`, false); l = x.r; }
   }
   out.sort((a, b) => a.tier - b.tier || a.d - b.d);
   return { issues: out, stats };
@@ -162,12 +193,14 @@ function evaluate(st, m) {
 
 // 排班前檢查：哪幾天人手不夠
 function shortage(st, m) {
-  const r = [], A = active(st, m);
+  const r = [], A = active(st, m), { nb, nosup } = ctx(st, m);
   for (let d = 1; d <= dim(m); d++) {
     const k = need(dayType(st, m, d)); if (!k) continue;
-    const free = A.filter(s => !onLeave(st, m, d, s.name));
+    const free = A.filter(s => !onLeave(st, m, d, s.name) && !(k === 1 && nb.has(s.name)));
     if (free.length < k * 2) { r.push({ d, msg: `${d} 日兩店合計只有 ${free.length} 人能排，需要 ${k * 2} 人`, bad: true }); continue; }
-    for (const s of ['J', 'F']) { const c = free.filter(x => x.store === s).length; if (c < k) r.push({ d, msg: `${d} 日${STORE[s]}只有 ${c} 人能排，需要 ${k} 人，會從另一店支援`, bad: false }); }
+    const fl = free.filter(s => !nosup.has(s.name)).length, can = fl + ['J', 'F'].reduce((a, s) => { const L = free.filter(x => x.store === s && nosup.has(x.name)), y = L.filter(x => nb.has(x.name)).length; return a + Math.min(k, L.length - y + Math.min(1, y)); }, 0); if (can < k * 2) { r.push({ d, msg: `${d} 日扣掉不能支援另一店的人，兩店最多只排得到 ${can} 人，需要 ${k * 2} 人`, bad: true }); continue; }
+    const vet = free.filter(s => !nb.has(s.name)).length; if (k === 2 && vet < 2) { r.push({ d, msg: `${d} 日兩店合計只有 ${vet} 位老手能排，每店至少要 1 位帶新人`, bad: true }); continue; }
+    for (const s of ['J', 'F']) { const c = free.filter(x => x.store === s).length; if (c < k) r.push({ d, msg: `${d} 日${STORE[s]}只有 ${c} 人能排，需要 ${k} 人，會從另一店支援`, bad: false }); else if (k === 2 && !free.some(x => x.store === s && !nb.has(x.name))) r.push({ d, msg: `${d} 日${STORE[s]}只有新人能排，需要另一店的老手支援`, bad: false }); }
   }
   return r;
 }
@@ -186,7 +219,7 @@ function build(st, m) {
   const old = A.map(s => { const v = []; for (let d = 1; d <= pd; d++) if (duty(st, pm, d, s.name)) v.push(O + d - pd); return v; });
   const lastRole = names.map(n => { for (let d = pd; d > 0; d--) { const x = duty(st, pm, d, n); if (x && x.r) return x.r; } return ''; });
   const prevH = A.map((s, i) => old[i].filter(x => type[x] === 'H').length), prevT = old.map(v => v.length);
-  const lock = mo(st, m).lock || {}, slots = [], extra = [], banned = {};
+  const C = ctx(st, m), lock = mo(st, m).lock || {}, must = [2, 1, 0].flatMap(v => C.must.filter(q => (C.nb.has(q.n) ? 2 : C.nosup.has(q.n) ? 1 : 0) === v)), slots = [], extra = [], banned = {};
   for (let d = 1; d <= nd; d++) {
     const k = need(type[O + d]), here = [];
     for (const s of ['J', 'F']) for (let j = 0; j < k; j++) here.push({ d, i: O + d, s, k: j, p: -1, r: '', fix: false });
@@ -195,23 +228,31 @@ function build(st, m) {
       banned[d + '|' + p] = 1;
       const x = duty(st, m, d, names[p]); if (!x) continue;
       const q = here.find(q => q.s === x.s && !q.fix);
-      if (q) { q.fix = true; q.p = p; q.r = x.r || ''; } else extra.push({ d, i: O + d, s: x.s, p, r: x.r || '' });
+      if (q) { q.fix = q.hand = true; q.p = p; q.r = x.r || ''; } else extra.push({ d, i: O + d, s: x.s, p, r: x.r || '' });
     }
-    slots.push(...here);
+    // 新人不能放進「已經有新人」或「正副衝突」的那一店
+    const clash = (s, n) => here.some(x => x.fix && x.s === s && (C.nb.has(n) && C.nb.has(names[x.p]) || C.force[n] && (x.r || C.force[names[x.p]]) === C.force[n]));
+    for (const q of must) { // 指定要值班的
+      const p = names.indexOf(q.n); if (p < 0 || !hit(q, st, m, d) || banned[d + '|' + p] || here.some(x => x.p === p) || k === 1 && C.nb.has(q.n)) continue;
+      const f = here.find(x => !x.fix && x.s === A[p].store && !clash(x.s, q.n)) || !C.nosup.has(q.n) && here.find(x => !x.fix && !clash(x.s, q.n)); if (f) { f.fix = true; f.p = p; }
+    }
+    here.forEach(x => x.clash = clash); slots.push(...here);
   }
   const free = [];
   slots.forEach((q, i) => {
     if (q.fix) return;
     q.cand = []; q.good = [];
-    for (let p = 0; p < N; p++) if (!banned[q.d + '|' + p] && !(A[p].noSupport && A[p].store !== q.s)) { q.cand.push(p); if (!onLeave(st, m, q.d, names[p])) q.good.push(p); }
+    for (let p = 0; p < N; p++) if (!banned[q.d + '|' + p] && !(C.nosup.has(names[p]) && A[p].store !== q.s) && !(type[q.i] === 'W' && C.nb.has(names[p])) && !q.clash(q.s, names[p])) { q.cand.push(p); if (!onLeave(st, m, q.d, names[p])) q.good.push(p); }
     if (q.cand.length) free.push(i);
   });
   const leave = names.map(n => { const v = new Uint8Array(L); for (let d = 1; d <= nd; d++) if (onLeave(st, m, d, n)) v[O + d] = 1; return v; });
   const pair = names.map(n => pr[n] ? names.indexOf(pr[n]) : -1);
-  const hol = []; for (let d = 1; d <= nd; d++) if (type[O + d] === 'H') hol.push(slots.map((q, i) => i).filter(i => slots[i].d === d && slots[i].s === 'J'));
+  const hol = []; for (let d = 1; d <= nd; d++) if (type[O + d] === 'H') for (const s of ['J', 'F']) hol.push(slots.map((q, i) => i).filter(i => slots[i].d === d && slots[i].s === s));
   const duo = []; for (let i = 0; i + 1 < slots.length; i++) if (slots[i].k === 0 && slots[i + 1].k === 1) duo.push([i, i + 1]);
   const fr = names.map(() => new Int8Array(L)); [...slots, ...extra].forEach(q => { if (q.p >= 0 && q.r) fr[q.p][q.i] = q.r === '+' ? 1 : -1; }); // 手動指定的正副
-  return { fr, duo, A, N, names, nd, O, L, type, blk, wk, old, lastRole, prevH, prevT, slots, extra, free, leave, pair, hol, store: A.map(s => s.store) };
+  const idx = n => names.indexOf(n), nb = names.map(n => C.nb.has(n)), force = names.map(n => C.force[n] === '+' ? 1 : C.force[n] === '-' ? -1 : 0), ex = ['T', 'H', 'W'].map(k => names.map(n => C.ex[k].has(n)));
+  const caps = names.map(n => C.count.filter(q => q.n === n)), apart = C.apart.map(q => [idx(q.a), idx(q.b)]).filter(q => q[0] >= 0 && q[1] >= 0);
+  return { nb, force, ex, caps, apart, fr, duo, A, N, names, nd, O, L, type, blk, wk, old, lastRole, prevH, prevT, slots, extra, free, leave, pair, hol, store: A.map(s => s.store) };
 }
 
 //          同日重複, 踩假, 連兩天, 拆搭檔, 不平均, 連假/一週, 間隔, 正副沒輪到, 支援, 微調
@@ -231,38 +272,49 @@ function search(P, seed, iters, W, start, T0) {
   const RL = Array.from({ length: N }, () => new Int8Array(L)), sg = P.lastRole.map(r => r === '+' ? -1 : r === '-' ? 1 : R() < .5 ? 1 : -1); // 下一次假日該當正(1)或副(-1)
   const V = Array.from({ length: N }, () => new Array(K).fill(0)), H = new Int32Array(N), T = new Int32Array(N);
   const person = p => {
-    const v = V[p], c = cnt[p], lv = P.leave[p]; v.fill(0); let role = sg[p], last = -99, lb = -2, lw = -2, wn = 0, h = 0, t = 0;
+    const v = V[p], c = cnt[p], lv = P.leave[p]; v.fill(0); let role = P.force[p] || sg[p], last = -99, lb = -2, lw = -2, wn = 0, h = 0, t = 0;
     for (let i = 0; i < L; i++) {
       if (!c[i]) continue; const cur = i > O;
       if (c[i] > 1) v[0] += c[i] - 1;
       if (P.wk[i] === lw) wn++; else { lw = P.wk[i]; wn = 1; }
       const sameBlk = P.blk[i] >= 0 && P.blk[i] === lb; if (P.blk[i] >= 0) lb = P.blk[i];
       if (cur) {
-        t += c[i]; if (P.type[i] === 'H') { h += c[i]; const f = P.fr[p][i]; if (f && f !== role) v[7]++; if (f) role = f; RL[p][i] = role; role = -role; } if (lv[i]) v[1]++;
+        t += c[i]; if (P.type[i] === 'H') { h += c[i]; const f = P.fr[p][i]; if (f && f !== role) v[7]++; if (f) role = f; RL[p][i] = role; if (!P.force[p]) role = -role; } if (lv[i]) v[1]++;
         const gap = i - last; if (gap === 1) v[2]++; else if (gap === 2) v[6] += 3; else if (gap === 3) v[6]++;
         if (sameBlk) v[5]++; if (wn > 2) v[5]++;
       }
       last = i;
     }
+    for (const q of P.caps[p]) { const x = q.ty === 'T' ? t : q.ty === 'H' ? h : t - h; if (q.hi !== undefined && x > q.hi) v[3] += x - q.hi; if (q.lo !== undefined && x < q.lo) v[3] += q.lo - x; }
     v[8] = sup[p] * (sup[p] + 1) / 2; H[p] = h; T[p] = t; v[9] = 8 * (t * t + h * h + (t - h) * (t - h)) + 5 * h * P.prevH[p] + 3 * t * P.prevT[p];
   };
+  const anyC = P.caps.some(x => x.length), anyF = P.force.some(x => x), led = new Int32Array(N);
   const vec = () => {
     const r = new Array(K).fill(0);
     for (let p = 0; p < N; p++) for (let k = 0; k < K; k++) r[k] += V[p][k];
-    for (const [i, j] of P.duo) if (S[i] >= 0 && S[j] >= 0 && RL[S[i]][slots[i].i] === RL[S[j]][slots[i].i]) r[7]++;
-    for (const h of P.hol) { for (const i of h) { const p = S[i]; if (p >= 0 && P.pair[p] >= 0 && !h.some(j => S[j] === P.pair[p])) r[3]++; } }
+    if (anyF) led.fill(0);
+    for (const [i, j] of P.duo) {
+      const p = S[i], q = S[j]; if (p < 0 || q < 0) continue;
+      if (anyF && (P.force[p] || P.force[q])) { // 新人不能兩個一起；新人配老手時，帶班分散給不同老手
+        if (P.nb[p] && P.nb[q]) r[0]++; else if (P.force[p] === P.force[q]) r[3]++; else if (P.nb[p] !== P.nb[q]) led[P.nb[p] ? q : p]++;
+      } else if (RL[p][slots[i].i] === RL[q][slots[i].i]) r[7]++;
+    }
+    if (anyF) for (let p = 0; p < N; p++) r[9] += 12 * led[p] * led[p];
+    for (const [a, b] of P.apart) for (let i = O + 1; i < L; i++) if (cnt[a][i] && cnt[b][i]) r[3]++;
+    for (const h of P.hol) { for (const i of h) { const p = S[i]; if (p >= 0 && P.pair[p] >= 0 && P.store[p] === slots[i].s && !h.some(j => S[j] === P.pair[p])) r[3]++; } }
     r[7] = r[7] * 2 + r[8]; r[8] = 0; // 正副沒輪到和支援一起衡量，避免為了輪流多排很多支援
+    let mn = 99, mx = -1; if (anyC) for (let p = 0; p < N; p++) if (!P.ex[0][p]) { mn = Math.min(mn, T[p]); mx = Math.max(mx, T[p]); }
     let a = 99, b = -1, c = 99, d = -1, e = 99, f = -1;
-    for (let p = 0; p < N; p++) { const t = T[p], h = H[p], w = t - h; a = Math.min(a, t); b = Math.max(b, t); c = Math.min(c, h); d = Math.max(d, h); e = Math.min(e, w); f = Math.max(f, w); if (!h) r[4]++; }
+    for (let p = 0; p < N; p++) { const t = T[p], h = H[p], w = t - h; const Q = P.caps[p]; if (Q.length) { const z = { T: t, H: h, W: w }, lo = k => near(Q, z, k, 1, mn, mx), up = k => near(Q, z, k, 0, mn, mx); if (!P.ex[0][p]) { if (!lo('T')) a = Math.min(a, t); if (!up('T')) b = Math.max(b, t); } if (!P.ex[1][p]) { if (!lo('H')) c = Math.min(c, h); if (!up('H')) d = Math.max(d, h); if (!h) r[4]++; } if (!P.ex[2][p]) { if (!lo('W')) e = Math.min(e, w); if (!up('W')) f = Math.max(f, w); } continue; }
+      if (!P.ex[0][p]) { a = Math.min(a, t); b = Math.max(b, t); } if (!P.ex[1][p]) { c = Math.min(c, h); d = Math.max(d, h); if (!h) r[4]++; } if (!P.ex[2][p]) { e = Math.min(e, w); f = Math.max(f, w); } }
     r[4] += Math.max(0, b - a - 1) + Math.max(0, d - c - 1) + Math.max(0, f - e - 1);
     return r;
   };
   const dot = r => { let s = 0; for (let k = 0; k < K; k++) s += r[k] * W[k]; return s; };
   for (let p = 0; p < N; p++) person(p);
   let r = vec(), cur = dot(r), best = S.slice(), bv = r;
-  const hf = P.hol.filter(h => h.length === 2 && h.every(i => !slots[i].fix && slots[i].cand.length)), prs = [];
-  P.pair.forEach((q, p) => { if (q > p) prs.push([p, q]); });
-  const solo = []; P.pair.forEach((q, p) => { if (q < 0 && P.store[p] === 'J') solo.push(p); });
+  const hf = P.hol.filter(h => h.length === 2 && h.every(i => !slots[i].fix && slots[i].cand.length)), prsBy = { J: [], F: [] }, soloBy = { J: [], F: [] };
+  P.pair.forEach((q, p) => { if (q > p) prsBy[P.store[p]].push([p, q]); else if (q < 0) soloBy[P.store[p]].push(p); });
   if (free.length) for (let it = 0; it < iters; it++) {
     const temp = T0 * Math.pow(1 / T0, it / iters), x = R(); let q, n;
     if (x < .06) { // 兩店互相支援沒有意義，試著換回來
@@ -271,9 +323,9 @@ function search(P, seed, iters, W, start, T0) {
     } else if (x < .35 || !hf.length) { const i = pick(free); q = [i]; n = [pick(slots[i].cand)]; if (n[0] === S[i]) continue; }
     else if (x < .7) { const i = pick(free), j = pick(free); if (S[i] === S[j] || !slots[i].cand.includes(S[j]) || !slots[j].cand.includes(S[i])) continue; q = [i, j]; n = [S[j], S[i]]; }
     else if (x < .85) {
-      q = pick(hf); if (R() < prs.length * 2 / (prs.length * 2 + solo.length) && prs.length) n = pick(prs); else { if (solo.length < 2) continue; const a = pick(solo), b = pick(solo); if (a === b) continue; n = [a, b]; }
+      q = pick(hf); const prs = prsBy[slots[q[0]].s], solo = soloBy[slots[q[0]].s]; if (R() < prs.length * 2 / (prs.length * 2 + solo.length) && prs.length) n = pick(prs); else { if (solo.length < 2) continue; const a = pick(solo), b = pick(solo); if (a === b) continue; n = [a, b]; }
       if (!slots[q[0]].cand.includes(n[0]) || !slots[q[1]].cand.includes(n[1])) continue;
-    } else { const a = pick(hf), b = pick(hf); if (a === b) continue; q = [...a, ...b]; n = [S[b[0]], S[b[1]], S[a[0]], S[a[1]]]; if (q.some((i, k) => !slots[i].cand.includes(n[k]))) continue; }
+    } else { const a = pick(hf), b = pick(hf); if (a === b || slots[a[0]].s !== slots[b[0]].s) continue; q = [...a, ...b]; n = [S[b[0]], S[b[1]], S[a[0]], S[a[1]]]; if (q.some((i, k) => !slots[i].cand.includes(n[k]))) continue; }
     const o = q.map(i => S[i]), ch = new Set([...o, ...n]);
     q.forEach((i, k) => put(i, n[k])); ch.forEach(person);
     const nr = vec(), c = dot(nr);
@@ -291,9 +343,9 @@ function roles(P, S, seed) {
   const groups = {};
   P.slots.forEach((q, i) => { if (P.type[q.i] === 'H' && S[i] >= 0) (groups[q.d + q.s] = groups[q.d + q.s] || []).push(i); });
   const role = {};
-  for (const k in groups) { const g = groups[k], f = g.filter(i => P.slots[i].r); if (f.length) { g.forEach(i => role[i] = P.slots[i].r || (P.slots[f[0]].r === '+' ? '-' : '+')); } else { role[g[0]] = '+'; if (g[1] !== undefined) role[g[1]] = '-'; if (g.length === 2) G.push(g); } }
+  for (const k in groups) { const g = groups[k], f = g.filter(i => P.slots[i].r), z = g.find(i => P.force[S[i]]); if (f.length) { g.forEach(i => role[i] = P.slots[i].r || (P.slots[f[0]].r === '+' ? '-' : '+')); } else if (z !== undefined) { const c = P.force[S[z]] > 0 ? '+' : '-'; g.forEach(i => role[i] = i === z ? c : c === '+' ? '-' : '+'); } else { role[g[0]] = '+'; if (g[1] !== undefined) role[g[1]] = '-'; if (g.length === 2) G.push(g); } }
   P.slots.forEach((q, i) => { if (role[i]) ev[S[i]].push(i); });
-  const cost = p => { let l = P.lastRole[p], c = 0, b = 0; for (const i of ev[p]) { const r = role[i]; if (r === l) c += 2; l = r; b += r === '+' ? 1 : -1; } return c + 10 * Math.max(0, Math.abs(b) - 1); };
+  const cost = p => { if (P.force[p]) return 0; let l = P.lastRole[p], c = 0, b = 0; for (const i of ev[p]) { const r = role[i]; if (r === l) c += 2; l = r; b += r === '+' ? 1 : -1; } return c + 10 * Math.max(0, Math.abs(b) - 1); };
   const all = () => P.names.reduce((a, _, p) => a + cost(p), 0);
   let cur = all(), best = cur, keep = { ...role };
   if (G.length) for (let it = 0; it < 20000 && best > 0; it++) {
@@ -318,6 +370,11 @@ function solve(st, m, opt = {}) {
     for (let k = 2; k < 7; k++) if (r.v[k]) W[k] = Math.min(W[k] * 2, HARD[k]);
     n++; if (opt.progress) opt.progress(Math.min(1, (Date.now() - t0) / ms), best.v);
   } while (Date.now() - t0 < ms && n < (opt.max || 40) && !(n > 3 && best.v.slice(0, 7).every(x => !x) && best.v[7] <= few));
+  // 人手不足時同一人可能被兩店重複選到：留在有新人要帶的那店，不然留本店
+  const at = {}; P.extra.forEach(q => at[q.d + '|' + q.p] = -1);
+  P.slots.forEach((q, i) => { const p = best.S[i]; if (p < 0) return; const k = q.d + '|' + p, o = at[k]; if (o === undefined) { at[k] = i; return; } const score = j => P.slots[j].hand ? 9 : (P.slots.some((x, y) => y !== j && x.d === q.d && x.s === P.slots[j].s && P.nb[best.S[y]]) ? 2 : 0) + (P.slots[j].s === P.store[p] ? 1 : 0); if (o >= 0 && score(i) > score(o)) { best.S[o] = -1; at[k] = i; } else best.S[i] = -1; });
+  // 真的沒有老手能帶：寧可空著提醒，也不讓新人單獨值班
+  for (const h of P.hol) if (h.some(i => best.S[i] >= 0) && h.every(i => best.S[i] < 0 || P.nb[best.S[i]])) h.forEach(i => { if (!P.slots[i].hand) best.S[i] = -1; });
   const role = roles(P, best.S, seed), sched = {};
   for (let d = 1; d <= P.nd; d++) sched[d] = {};
   // 手動鎖住的格子原樣保留
@@ -331,7 +388,99 @@ function solve(st, m, opt = {}) {
 let lf; function lunar(m, d) {
   try { lf = lf || new Intl.DateTimeFormat('en-u-ca-chinese', { day: 'numeric', timeZone: 'UTC' }); const x = +lf.formatToParts(new Date(ep(m, d) * 864e5)).find(p => p.type === 'day').value; return x === 2 ? '初二' : x === 16 ? '十六' : ''; } catch (e) { return ''; }
 }
-g.Duty = { HOL, STORE, WD, pad, ymd, ep, dim, wd, addMonth, dayType, duty, cols, isAway, active, onLeave, need, pairMap, evaluate, shortage, solve, lunar, build, cmp };
+g.Duty = { HOL, STORE, WD, pad, ymd, ep, dim, wd, addMonth, dayType, duty, cols, isAway, active, onLeave, asked, ruleNo, rules, newbies, ctx, need, pairMap, evaluate, shortage, solve, lunar, build, cmp };
+})(typeof globalThis !== 'undefined' ? globalThis : self);
+</script><script>// 「其他需求」判讀：認固定說法，看不懂就說看不懂，不猜。
+// 規則：new 新人、no 不排、must 要值班、count 班數、apart 不同天、pair 搭檔、role 只當正副、nosup 不支援、away 整月不排
+(function (g) {
+'use strict';
+const D = g.Duty, WN = { 日: 0, 天: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 }, CN = { 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+const uniq = a => [...new Set(a)].sort((x, y) => x - y), NEG = '(?:不要|不能|不可以|不可|不想|不用|不給|不會|不|別)';
+const LAB = { T: '', H: '假日', W: '平日' };
+
+function clauses(s) { // 逗號分句；日期清單裡的逗號不拆
+  return s.replace(/[；;。\n]/g, '|').replace(/[，,]/g, (c, i, t) => /[\d日號一二三四五六]\s*$/.test(t.slice(0, i)) && /^\s*(\d|週|[一二三四五六日](?![\u4e00-\u9fff]))/.test(t.slice(i + 1)) ? '、' : '|').split('|').map(x => x.trim()).filter(Boolean);
+}
+function one(raw, st, m, prev) {
+  let t = raw, names = []; const fail = e => ({ err: e }), mon = +m.slice(5), nd = D.dim(m);
+  const list = st.staff.filter(s => !s.off).map(s => s.name).sort((a, b) => b.length - a.length);
+  for (const n of list) while (t.includes(n)) { names.push([t.indexOf(n), n]); t = t.replace(n, '＿'.repeat(n.length)); }
+  for (const n of list) { const k = n.slice(1); if (n.length === 3 && t.includes(k) && list.filter(x => x.slice(1) === k).length === 1) { names.push([t.indexOf(k), n]); t = t.replace(k, '＿＿'); } }
+  names = [...new Set(names.sort((a, b) => a[0] - b[0]).map(x => x[1]))]; const own = names.length > 0; if (!own) names = prev;
+  t = t.replace(/＿+(\s*(和|跟|與|及|、|\/)\s*(?=＿))?/g, ' ');
+  if (/全店|所有人|大家|每個人/.test(t)) return fail('這是整天的設定，請直接點班表左邊的日期改');
+  if (!names.length) return fail('沒看到名單上的名字');
+  if (/第[一二三四五\d]+(個|週)|隔週|雙週|單週|上旬|中旬|下旬|月初|月底|前半|後半|上半|下半/.test(t)) return fail('這種日期說法還看不懂，請寫幾號，例如 1/6、1/20');
+  if (/如果|除非|或者|或是|除了|以外|盡量|最好|儘量|之前|之後|以前|以後|開始/.test(t)) return fail('有條件或「盡量」的說法還看不懂，請拆成明確的一句');
+  if (/(.)不\1|[嗎?？]|是否/.test(t)) return fail('這像是在問問題，請直接寫要或不要');
+  t = t.replace(/[（(]\s*週?\s*([一二三四五六日天])\s*[)）]/g, '〔$1〕');
+  if (/週[一二三四五六日末、,，和跟及\s]*(?:[一二三四五六日]\s*(?:天|次|班|個)|[一二三四五]日)/.test(t)) return fail('分不出是星期幾還是幾天，請寫清楚，例如「不排週三」'); 
+  // 日期
+  let bad = ''; t = t.replace(/(\d{1,2})\s*(?:\/|月)\s*(\d{1,2})\s*[日號]?/g, (_, a, b) => { if (+a !== mon) bad = `${a}/${b} 不是 ${mon} 月，請切到那個月再打`; return ` ${+b}日`; }); if (bad) return fail(bad);
+  // 12/5（六）、12/5 週六：星期只是附註，逐日核對後拿掉
+  t = t.replace(/(\d{1,2})\s*(?:[日號]\s*週([一二三四五六日天])(?!\s*[一二三四五六日天末、,，和跟及到至~～－-])|[日號]?\s*〔(.)〕)/g, (_, d, a, b) => { const w = WN[a || b]; if (+d < 1 || +d > nd) bad = `${mon} 月沒有這個日期`; else if (D.wd(m, +d) !== w) bad = `${mon}/${+d} 是週${D.WD[D.wd(m, +d)]}，和你寫的星期不一樣`; return `${+d}日 `; }); if (bad) return fail(bad);
+  let days = [], wds = []; const num = '(?<!\\d)\\d{1,2}(?!\\d|\\s*個|\\s*班|\\s*次|\\s*天)\\s*[日號]?', sep = '\\s*(?:[、,，和跟及]|到|至|~|～|-|－)?\\s*';
+  t = t.replace(new RegExp(`${num}(?:${sep}${num})*`, 'g'), c => {
+    if (!/[日號]/.test(c)) return c; const q = c.replace(/[日號\s]/g, ' ').replace(/\s*(到|至|~|～|-|－)\s*/g, '-');
+    for (const x of q.split(/[、,，和跟及\s]+/).filter(Boolean)) { const y = x.split('-'), a = +y[0], b = y.length > 1 ? +y[1] : a; if (y.length > 2 || y.includes('')) bad = '日期範圍看不懂，請寫成 5 到 8 號'; else if (b < a) bad = '日期範圍前後顛倒了'; for (let d = a; d <= Math.min(b, 99); d++) days.push(d); } return ' ';
+  }); if (bad) return fail(bad); days = uniq(days); if (days.some(d => d < 1 || d > nd)) return fail(`${mon} 月沒有這個日期`);
+  t = t.replace(/週([一二三四五六日天])\s*(?:到|至|~|～|-|－)\s*週?([一二三四五六日天])/g, (_, a, b) => { const x = WN[a] || 7, y = WN[b] || 7; if (y < x) bad = '星期範圍前後顛倒了'; for (let k = x; k <= y; k++) wds.push(k % 7); return ' '; }); if (bad) return fail(bad);
+  t = t.replace(/每?個?週((?:[一二三四五六日天末]\s*(?:[、,，和跟及]\s*(?=週|[一二三四五六日天末]))?\s*週?)+)/g, (_, x) => { for (const c of x) if (c === '末') wds.push(6, 0); else if (c in WN) wds.push(WN[c]); return ' '; }); wds = uniq(wds);
+  if (days.length && wds.length) return fail('日期和星期請分兩行寫');
+  const when = days.length || wds.length, sel = () => ({ ...(days.length ? { days } : {}), ...(wds.length ? { wd: wds } : {}) });
+  const eat = r => { const x = t.match(r); if (x) t = t.replace(r, ' '); return x; }, out = [];
+  const left = () => t.replace(/這個月|本月|每個月|每月|因為|麻煩|幫忙|幫|請|的話|都|也|的|了|他|她|先|是|在|要|\s|[：:、,，.()（）「」!！]/g, '');
+  const done = r => left() ? fail(`看不懂「${left()}」`) : { r, names };
+  const each = f => names.map(f), no = x => each(n => ({ k: 'no', n, ...x }));
+  if (new RegExp('(?:' + NEG + '|沒有|沒(?!空)|未|取消|暫停).*(?:請假|休假|出國|休息|放假|沒空|有事)').test(t.replace(new RegExp(NEG + '(?:在)?\\s*(?:排班|值班|上班|排|值|上)', 'g'), ' '))) return fail('「不能請假」這類說法看不懂；要他那天值班請寫「要值班」');
+  if (/(?<![只不])可以(?!不)/.test(t)) return fail('「可以排」是預設的，不用寫；一定要排請寫「要值班」');
+  // 兩人關係
+  if (names.length > 1) {
+    const rel = '(?:排|值班|值)?(?:在)?(?:同一?天|同班|一起|同時|同組|搭檔|搭班|搭)(?:值班|排班|班)?';
+    if (eat(new RegExp(NEG + rel))) { for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) out.push({ k: 'apart', a: names[i], b: names[j] }); return when ? fail('「不要同一天」不能再加日期') : done(out); }
+    if (eat(new RegExp('(?:固定|一定)?' + rel))) { if (names.length !== 2) return fail('固定搭檔一次寫兩個人'); if (when) return fail('固定搭檔不能再加日期'); const [a, b] = names.map(n => st.staff.find(s => s.name === n)); return a.store !== b.store ? fail('兩人不同店，不能設固定搭檔') : done([{ k: 'pair', a: a.name, b: b.name }]); }
+  }
+  const alone = new RegExp('(?:還)?(?:沒辦法|無法|' + NEG + ')(?:自己|單獨|一個人)(?:值班|排班|值|排)'), isNew = eat(/新進(同仁|人員|同事)?|新人|菜鳥/);
+  if (eat(alone) || isNew) { eat(/所以/); eat(/只(能|可以|要)?(排|值)?假日班?/); return when ? fail('「新人」不能再加日期') : done(each(n => ({ k: 'new', n }))); }
+  let x; if (when && /整個?月/.test(t)) return fail('「整個月」和日期請分開寫');
+  if (x = eat(new RegExp(`(${NEG})?(?:去)?支援(鳳鳴|建國|另一店|別店|他店|別的店|其他店)?店?`))) { if (!x[1]) return fail('可以支援是預設的，不用寫'); if (names.some(n => D.STORE[st.staff.find(s => s.name === n).store] === x[2])) return fail(`${x[2]}是自己的店，不算支援`); return when ? fail('「不支援」不能再加日期') : done(each(n => ({ k: 'nosup', n }))); }
+  if (x = eat(new RegExp(`(只|固定|都|${NEG})(?:能|可以|要)?(?:當|做|排|值)?(正|副)(?:班|手)?(?!常)`))) { const neg = !/只|固定|都/.test(x[1]), r = (x[2] === '正') !== neg ? '+' : '-'; return when ? fail('「只當正／副」不能再加日期') : done(each(n => ({ k: 'role', n, r }))); }
+  t = t.replace(/(?<![週同\d])([一二兩三四五六七八九十])(?=\s*(個)?\s*(假日|平日)?\s*(班|次|天))/g, (_, c) => CN[c]);
+  if (x = eat(/(假日|平日|總共|全部)?班?\s*(最多|不超過|不要超過|上限|至少|最少|只要|只能|只|剛好|固定)?\s*(排|值|值班|排班|上)?\s*(\d{1,2})\s*個?\s*(假日|平日)?\s*(班|次|天)/)) {
+    const ty = [x[1], x[5]].includes('假日') ? 'H' : [x[1], x[5]].includes('平日') ? 'W' : 'T', v = +x[4], o = /最多|超過|上限/.test(x[2] || '') ? { hi: v } : /至少|最少/.test(x[2] || '') ? { lo: v } : { lo: v, hi: v };
+    if (when) return fail('班數不能再加日期'); if (v > 15) return fail('班數太多了，請再確認'); return done(each(n => ({ k: 'count', n, ty, ...o })));
+  }
+  if (eat(new RegExp(`整個?月(?:都)?${NEG}(?:能)?(?:排班|值班|排|值)?`)) || !when && !/假日|平日/.test(t) && (eat(new RegExp(`(?:這個月|本月)(?:都)?${NEG}(?:能)?(?:排班|值班|排|值)`)) || eat(/(這個月|本月|整個?月)出國/))) return done(each(n => ({ k: 'away', n })));
+  if (x = eat(/只(?:能|可以|要)?(?:排|值|上)?\s*(假日|平日)?(?:的)?班?(?:值班|排班|排|值)?/)) { if (x[1] && when) return fail('假日／平日和日期請分開寫'); if (!x[1] && !when) return fail('看不懂只排什麼'); return done(no(x[1] ? { ty: x[1] === '假日' ? 'W' : 'H' } : { ...sel(), not: 1 })); }
+  const V = '(?:排班|值班|上班|排|值|上|行)?', why = '(?:請假|休假|沒空|有事|出國|休息)';
+  if ((x = eat(new RegExp(`(假日|平日)班?\\s*(?:${NEG}${V}|${why})`))) || (x = eat(new RegExp(`${NEG}(?:排班|值班|排|值|上)?\\s*(假日|平日)班?`)))) return when ? fail('假日／平日和日期請分開寫') : done(no({ ty: x[1] === '假日' ? 'H' : 'W' }));
+  if (when && eat(new RegExp(`${why}\\s*(?:${NEG}(?:在)?\\s*${V})?|${NEG}(?:在)?\\s*${V}`))) { eat(new RegExp(why)); return done(no(sel())); }
+  if (when && eat(/(?:一定|必須|指定|固定|務必|想)?要?(?:來)?(?:值班|排班|上班|值|排)/)) return done(each(n => ({ k: 'must', n, ...sel() })));
+  return fail('看不懂這句');
+}
+function parse(text, st, m) { // 一行一條；回傳每行 {t, ok, r, say} 或 {t, err}
+  const norm = s => s.replace(/[０-９／]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/星期|禮拜|周/g, '週').replace(/週+/g, '週');
+  return text.split('\n').map(x => x.trim()).filter(Boolean).map(t => {
+    let prev = [], r = []; for (const c of clauses(norm(t))) { const o = one(c, st, m, prev); if (o.err) return { t, err: o.err }; prev = o.names; r.push(...o.r); }
+    return r.length ? { t, r, say: r.map(q => say(q, m)).join('；'), dated: r.some(q => q.days) } : { t, err: '看不懂這句' };
+  });
+}
+const dl = (m, v) => v.map(d => +m.slice(5) + '/' + d).join('、');
+function say(q, m) {
+  const w = q.wd ? '每個週' + q.wd.map(x => D.WD[x]).join('、') : '', at = [q.days ? dl(m, q.days) : '', w].filter(Boolean).join('、');
+  switch (q.k) {
+    case 'new': return `${q.n}是新人：只排假日、當副、同店一定有老手帶`;
+    case 'no': return q.ty ? `${q.n}不排${LAB[q.ty]}` : q.not ? `${q.n}只能排 ${at}，其他日子不排` : `${q.n} ${at} 不排`;
+    case 'must': return `${q.n} ${at} 一定值班`;
+    case 'count': return `${q.n}${LAB[q.ty] || '總共'}${q.lo === q.hi ? '剛好' : q.hi !== undefined ? '最多' : '至少'} ${q.hi !== undefined ? q.hi : q.lo} 班`;
+    case 'apart': return `${q.a}和${q.b}不排在同一天`;
+    case 'pair': return `${q.a}和${q.b}假日固定搭檔`;
+    case 'role': return `${q.n}假日只當${q.r === '+' ? '正' : '副'}`;
+    case 'nosup': return `${q.n}不去另一店支援`;
+    case 'away': return `${q.n}整個月不排`;
+  }
+}
+g.DutyRules = { parse, say };
 })(typeof globalThis !== 'undefined' ? globalThis : self);
 </script><script>// 班表匯出：同一份表格資料，產生 Excel（xlsx）與圖片
 (function (g) {
@@ -346,7 +495,7 @@ function model(st, m) {
     const t = D.dayType(st, m, d), lu = D.lunar(m, d), bg = t === 'H' ? C.hol : t === 'X' ? C.trip : lu ? C.moon : '', note = (M.notes || {})[d] || D.HOL[D.ymd(m, d)] || lu;
     rows.push([c(d, { bg, b: 1 }), c(D.WD[D.wd(m, d)], { bg, b: 1 }), c(note, { bg }), ...P.map(s => {
       const x = D.duty(st, m, d, s.name), l = !s.off && D.onLeave(st, m, d, s.name);
-      return x ? c(D.STORE[x.s] + (t === 'H' ? x.r === '+' ? '正' : x.r === '-' ? '副' : '' : '') + (l ? '(協調)' : ''), { bg: l ? C.bad : bg, b: 1 }) : c(l && t !== 'X' ? '假' : '', { bg });
+      return x ? c(D.STORE[x.s] + (t === 'H' ? x.r === '+' ? '正' : x.r === '-' ? '副' : '' : '') + (l ? '(協調)' : ''), { bg: l ? C.bad : bg, b: 1 }) : c(l && t !== 'X' && D.asked(st, m, d, s.name) ? '假' : '', { bg });
     }), c(d, { bg })]);
   }
   for (const [f, lab] of [['H', '假日'], ['W', '平日'], ['T', '總計']]) rows.push([c(lab, { bg: C.gray, b: 1 }), c('', { bg: C.gray }), c('', { bg: C.gray }), ...P.map(s => c(s.off ? '' : e.stats[s.name][f], { bg: C.gray, b: f === 'T' })), c('', { bg: C.gray })]);
@@ -412,7 +561,7 @@ const blank = () => ({ staff: [], pairs: [], months: {} });
 /* ---------- 存檔 ---------- */
 const status = t => $('save').textContent = t;
 function touch(...k) { k.forEach(x => dirty.add(x)); if (!cfg) { Store.set('duty-trial', { st, m }); return status('已存在這台'); } status('存檔中…'); clearTimeout(timer); timer = setTimeout(flush, 900); }
-const part = k => k === 'main' ? { staff: st.staff, pairs: st.pairs } : st.months[k.slice(2)];
+const part = k => k === 'main' ? { staff: st.staff, pairs: st.pairs, rules: st.rules || [] } : st.months[k.slice(2)];
 async function flush() {
   if (saving || !dirty.size) return; saving = true;
   while (dirty.size) {
@@ -443,30 +592,31 @@ function dialog(title, ...c) { const d = $('dlg'); d.oncancel = null; d.replaceC
 const close = () => $('dlg').close(), acts = (...b) => el('div', { className: 'acts' }, ...b);
 function ask(title, text, btns) { dialog(title, el('p', { style: 'white-space:pre-line' }, text), acts(...btns.map(([t, f], i) => el('button', { className: i === btns.length - 1 ? 'pri' : '', on: () => { close(); f && f(); } }, t)))); }
 function render() {
-  const x = M(), P = D.cols(st, m), nd = D.dim(m), top = $('wrap').scrollTop, left = $('wrap').scrollLeft; E = D.evaluate(st, m);
+  const x = M(), P = D.cols(st, m), C = D.ctx(st, m), nd = D.dim(m), top = $('wrap').scrollTop, left = $('wrap').scrollLeft; E = D.evaluate(st, m);
   const has = Object.values(x.sched).some(r => Object.keys(r).length), mark = {};
   if (has) for (const i of E.issues) if (i.name && i.d) { const k = i.d + '|' + i.name; mark[k] = mark[k] === 'bad' || i.bad ? 'bad' : 'hint'; }
   $('ttl').textContent = `${m.slice(0, 4)}／${+m.slice(5)} 月`;
-  $('th').replaceChildren(el('tr', {}, el('th', { className: 'd' }, '日期'), ...P.map(s => el('th', { className: s.off ? 'off' : s.store + (D.isAway(st, m, s.name) ? ' away' : ''), title: s.off ? '不值班' : D.STORE[s.store] }, el('small', {}, s.off ? '' : D.STORE[s.store]), el('span', {}, s.name)))));
+  $('th').replaceChildren(el('tr', {}, el('th', { className: 'd' }, '日期'), ...P.map(s => el('th', { className: s.off ? 'off' : s.store + (D.isAway(st, m, s.name) ? ' away' : '') + (C.nb.has(s.name) ? ' nb' : ''), title: s.off ? '不值班' : D.STORE[s.store] + (C.nb.has(s.name) ? '（新人）' : '') }, el('small', {}, s.off ? '' : D.STORE[s.store] + (C.nb.has(s.name) ? '新' : '')), el('span', {}, s.name)))));
   const rows = [];
   for (let d = 1; d <= nd; d++) {
     const t = D.dayType(st, m, d), lu = D.lunar(m, d), note = x.notes[d] || D.HOL[D.ymd(m, d)] || lu;
     const tr = el('tr', { className: t + (lu ? ' M' : ''), id: 'r' + d }, el('th', { className: 'd' }, el('button', { on: () => dayDlg(d), ariaLabel: `${d} 日設定` }, `${d} ${D.WD[D.wd(m, d)]}`, el('small', {}, note || ''))));
     for (const s of P) {
       if (s.off && !D.duty(st, m, d, s.name)) { tr.append(el('td')); continue; }
-      const u = D.duty(st, m, d, s.name), l = D.onLeave(st, m, d, s.name), k = d + '|' + s.name, b = el('button', { className: [u ? 'on ' + u.s : l ? 'l' : '', x.lock[k] ? 'k' : '', u && mark[k] || '', sel === k ? 'sel' : ''].join(' ') });
-      b.dataset.k = k; if (u) { const r = t === 'H' && u.r ? u.r === '+' ? '正' : '副' : ''; b.append(el('span', { className: 'f' }, D.STORE[u.s] + r), el('span', { className: 'm' }, r || D.STORE[u.s][0])); if (l) b.append(el('br'), el('span', { className: 'f' }, fit ? '!' : '要協調')); } else if (l && t !== 'X') b.append('假');
+      const u = D.duty(st, m, d, s.name), l = D.onLeave(st, m, d, s.name), ask = D.asked(st, m, d, s.name), k = d + '|' + s.name, b = el('button', { className: [u ? 'on ' + u.s : ask ? 'l' : l ? 'no' : '', x.lock[k] ? 'k' : '', u && mark[k] || '', sel === k ? 'sel' : ''].join(' ') });
+      b.dataset.k = k; if (u) { const r = t === 'H' && u.r ? u.r === '+' ? '正' : '副' : ''; b.append(el('span', { className: 'f' }, D.STORE[u.s] + r), el('span', { className: 'm' }, r || D.STORE[u.s][0])); if (l) b.append(el('br'), el('span', { className: 'f' }, fit ? '!' : '要協調')); } else if (l && t !== 'X') b.append(ask ? '假' : '不排');
       b.setAttribute('aria-label', `${s.name} ${d} 日 ${u ? D.STORE[u.s] + (u.r === '+' ? '正' : u.r === '-' ? '副' : '') + '值班' : l ? '不能排' : '沒班'}`); tr.append(el('td', {}, b));
     }
     rows.push(tr);
   }
   $('tb').replaceChildren(...rows);
   const on = st.staff.filter(s => E.stats[s.name].on);
-  $('tf').replaceChildren(...[['H', '假日'], ['W', '平日'], ['T', '總計']].map(([f, lab]) => { const v = on.map(s => E.stats[s.name][f]), lo = Math.min(...v), hi = Math.max(...v); return el('tr', {}, el('th', { className: 'd' }, lab), ...P.map(s => { const c = E.stats[s.name]; return el('td', { className: has && c.on && hi - lo > 1 && (c[f] === hi || c[f] === lo) ? 'hi' : '' }, s.off ? '' : String(c[f])); })); }));
+  $('tf').replaceChildren(...[['H', '假日'], ['W', '平日'], ['T', '總計']].map(([f, lab]) => { const g = k => on.filter(s => !E.stats[s.name][k][f]).map(s => E.stats[s.name][f]), lo = Math.min(...g('lowOK')), hi = Math.max(...g('highOK')); return el('tr', {}, el('th', { className: 'd' }, lab), ...P.map(s => { const c = E.stats[s.name]; return el('td', { className: has && c.on && hi - lo > 1 && (c[f] === hi && !c.highOK[f] || c[f] === lo && !c.lowOK[f]) ? 'hi' : '' }, s.off ? '' : String(c[f])); })); }));
   $('wrap').scrollTop = top; $('wrap').scrollLeft = left;
   const L = has ? E.issues : D.shortage(st, m), bad = L.filter(i => i.bad).length;
   $('ist').textContent = has ? L.length ? `檢查：${bad} 個要處理、${L.length - bad} 個提醒` : '檢查：全部符合' : L.length ? `排班前：${L.length} 天人手偏少` : '還沒排班';
   $('more').hidden = !L.length; $('iss').replaceChildren(...L.map(i => el('button', { className: 'is' + (i.bad ? '' : ' w'), on: () => go(i) }, (i.bad ? '要處理：' : '提醒：') + i.msg)), ...(L.length ? [] : [el('div', { className: 'good' }, has ? '所有規則都符合，每人班數也平均。' : '匯入假表後，按「自動排班」。')]));
+  const rn = (st.rules || []).length + (x.rules || []).length; $('need').textContent = rn ? `其他需求（${rn}）` : '其他需求';
   layout(); $('undo').disabled = !undo.length; $('xl').disabled = $('pic').disabled = $('clr').disabled = !has;
   $('modes').replaceChildren(...MODES.map(([k, t]) => el('button', { ariaPressed: String(mode === k), on: () => { mode = k; sel = null; render(); toast(MODES.find(z => z[0] === k)[2], null, 2500); } }, t)), el('p', {}, MODES.find(z => z[0] === mode)[2] + '。右上黃點＝手動改過，重排時會保留。'));
 }
@@ -491,14 +641,14 @@ const warn = (d, n, okText) => { const i = E.issues.find(i => i.d === d && i.nam
 const S = n => D.cols(st, m).find(s => s.name === n);
 function tapDuty(d, n) {
   const t = D.dayType(st, m, d), k = d + '|' + n; if (t === 'X') return toast(`${d} 日全店不排，要排請先點日期改成平日或假日`);
-  if (D.isAway(st, m, n) && !D.duty(st, m, d, n)) return toast(`${n} 這個月設定不排，請到「設定」改`);
+  if (D.isAway(st, m, n) && !D.duty(st, m, d, n)) return toast(`${n} 這個月設定不排，請到「${(M().away || []).includes(n) ? '設定' : '其他需求'}」改`);
   if (D.duty(st, m, d, n)) { edit(x => { delete x.sched[d][n]; x.lock[k] = x.lock[k] ? undefined : 1; if (!x.lock[k]) delete x.lock[k]; }); return warn(d, n, `${n} ${d} 日取消值班`); }
-  edit(x => { const row = x.sched[d] = x.sched[d] || {}, c = s => Object.values(row).filter(v => v.s === s), me = S(n), o = me.store === 'J' ? 'F' : 'J', s = c(me.store).length >= D.need(t) && c(o).length < D.need(t) && !me.noSupport ? o : me.store; row[n] = { s, r: t === 'H' ? c(s).some(v => v.r === '+') ? '-' : '+' : '' }; x.lock[k] = 1; });
+  const X = D.ctx(st, m); edit(x => { const row = x.sched[d] = x.sched[d] || {}, c = s => Object.values(row).filter(v => v.s === s), me = S(n), o = me.store === 'J' ? 'F' : 'J', s = c(me.store).length >= D.need(t) && c(o).length < D.need(t) && !X.nosup.has(n) ? o : me.store; row[n] = { s, r: t === 'H' ? X.force[n] || (c(s).some(v => v.r === '+') ? '-' : '+') : '' }; x.lock[k] = 1; });
   warn(d, n, `${n} ${d} 日${D.STORE[D.duty(st, m, d, n).s]}值班`);
 }
 // 假＝同事填的（base）＋排班人員手動改的（hand：1 加、0 拿掉）
 const merge = (x, n) => { const h = x.hand[n] || {}, v = new Set(x.base[n] || []); for (const d in h) h[d] ? v.add(+d) : v.delete(+d); x.leave[n] = [...v].sort((a, b) => a - b); };
-function tapLeave(d, n) { edit(x => { if (!x.base[n] && !x.hand[n] && x.leave[n]) x.base[n] = x.leave[n].slice(); const h = x.hand[n] = x.hand[n] || {}, on = !(x.leave[n] || []).includes(d); const b = (x.base[n] || []).includes(d); if (on) { if (h[d] === 0) delete h[d]; else h[d] = 1; } else if (b) h[d] = 0; else delete h[d]; merge(x, n); }); }
+function tapLeave(d, n) { const q = D.ruleNo(st, m, d, n); if (q && !D.asked(st, m, d, n)) return toast(`這天不排是因為需求「${q}」，要改請按「其他需求」`); edit(x => { if (!x.base[n] && !x.hand[n] && x.leave[n]) x.base[n] = x.leave[n].slice(); const h = x.hand[n] = x.hand[n] || {}, on = !(x.leave[n] || []).includes(d); const b = (x.base[n] || []).includes(d); if (on) { if (h[d] === 0) delete h[d]; else h[d] = 1; } else if (b) h[d] = 0; else delete h[d]; merge(x, n); }); }
 function tapSwap(d, n) {
   const k = d + '|' + n; if (!D.duty(st, m, d, n)) return toast(sel ? '第二個也要點有班的格子' : '先點一個有班的格子');
   if (!sel) { sel = k; render(); return toast('再點要跟他換的班'); } if (sel === k) { sel = null; return render(); }
@@ -535,7 +685,7 @@ function auto() {
 }
 function run() {
   if (busy) return; busy = true; const bar = el('i'); dialog('排班中…', el('p', {}, '正在找最平均的排法，大約 5 到 10 秒。'), el('div', { id: 'prog' }, bar)).oncancel = e => e.preventDefault();
-  const month = m, inp = JSON.parse(JSON.stringify({ staff: st.staff, pairs: st.pairs, months: { [m]: M(), [D.addMonth(m, -1)]: st.months[D.addMonth(m, -1)] || {} } })), opt = { ms: 9000, seed: Date.now() % 1e6 };
+  const month = m, inp = JSON.parse(JSON.stringify({ staff: st.staff, pairs: st.pairs, rules: st.rules || [], months: { [m]: { ...M(), newbie: D.newbies(st, m) }, [D.addMonth(m, -1)]: st.months[D.addMonth(m, -1)] || {} } })), opt = { ms: 9000, seed: Date.now() % 1e6 };
   let fin = false; const done = r => { if (fin) return; fin = true; busy = false; close(); edit(x => x.sched = r.sched); const b = E.issues.filter(i => i.bad).length; toast(E.issues.length ? `排好了，有 ${b} 個要處理、${E.issues.length - b} 個提醒` : '排好了，所有規則都符合', ['復原', doUndo], 7000); };
   const fail = t => { if (fin) return; fin = true; busy = false; close(); ask('排班沒成功', t, [['知道了']]); };
   const slow = () => setTimeout(() => { try { done(D.solve(inp, month, { ...opt, ms: 5000 })); } catch (e) { fail(e.message); } }, 60);
@@ -568,12 +718,29 @@ function openDlg() {
   } }, '開放填寫');
   dialog(`開放 ${+m.slice(5)} 月填假`, el('p', {}, '同事點連結、選店別和名字，再點月曆上不能排的日子。同一時間只開放一個月。'), el('label', {}, '最後期限（可不填） ', dl), res, acts(el('button', { on: close }, '關閉'), b));
 }
+/* ---------- 其他需求：打一句話，先看程式的理解再套用 ---------- */
+function needDlg() {
+  const eg = st.staff.filter(s => !s.off).map(s => s.name), ta = el('textarea', { rows: 4, placeholder: `一行寫一條，例如：\n${eg[0] || '王小明'} 不排週三\n${eg[1] || '王小明'} 假日最多 2 班`, ariaLabel: '其他需求' }), res = el('div', { ariaLive: 'polite' }), cur = el('div'), go = el('button', { className: 'pri', disabled: true }, '套用');
+  const mk = (v, t, c) => { const i = el('input', { type: 'radio', name: 'sc', value: v, checked: c }); return el('label', {}, i, t); }, sc = el('div', { className: 'sc' }, mk('m', `只有 ${+m.slice(5)} 月`, true), mk('all', '每個月都這樣', false)); let P = null;
+  const every = () => sc.querySelector('input:checked').value === 'all', reset = () => { P = null; go.disabled = true; res.replaceChildren(); };
+  const show = () => { P = DutyRules.parse(ta.value, st, m); go.disabled = !P.some(x => x.r); res.replaceChildren(...(P.length ? P.map(x => el('div', { className: 'say' + (x.err ? ' e' : '') }, el('b', {}, x.t), x.err ? '看不懂：' + x.err : '我的理解：' + x.say + (x.dated && every() ? `（有日期，只用在 ${+m.slice(5)} 月）` : ''))) : [el('div', { className: 'say e' }, '還沒打任何需求')])); };
+  ta.oninput = reset; sc.onchange = () => { if (P) show(); };
+  const list = () => { const L = [...(st.rules || []).map((x, i) => [x, i, 1]), ...(M().rules || []).map((x, i) => [x, i, 0])]; cur.replaceChildren(...(L.length ? [el('h3', {}, '目前的需求'), ...L.map(([x, i, all]) => el('div', { className: 'rl' }, el('p', {}, x.r.map(q => DutyRules.say(q, m)).join('；'), el('small', {}, all ? '每個月' : `只有 ${+m.slice(5)} 月`)), el('button', { ariaLabel: '刪除：' + x.t, on: () => { if (all) { st.rules.splice(i, 1); touch('main'); render(); } else edit(z => z.rules.splice(i, 1)); list(); } }, '刪除')))] : [])); };
+  go.onclick = () => {
+    const ok = P.filter(x => x.r).map(({ t, r, dated }) => ({ t, r, dated })), A = ok.filter(x => every() && !x.dated), B = ok.filter(x => !A.includes(x)), rest = P.filter(x => x.err).map(x => x.t).join('\n'), cl = a => a.map(({ t, r }) => ({ t, r }));
+    if (A.length) { st.rules = [...(st.rules || []), ...cl(A)]; touch('main'); } if (B.length) edit(x => x.rules = [...(x.rules || []), ...cl(B)]); else render();
+    ta.value = rest; reset(); list(); toast(`已加入 ${ok.length} 條${rest ? '，看不懂的留在上面' : ''}。按「自動排班」就會照新的需求排`, null, 6000);
+  };
+  list(); dialog('其他需求', el('p', {}, '打完先按「看程式的理解」，確定沒錯再套用。'), ta, sc, el('button', { on: show }, '看程式的理解'), res, cur,
+    el('details', {}, el('summary', {}, '看得懂哪些說法'), el('p', { style: 'white-space:pre-line' }, '新人只排假日\n不排週三、週末不排、1/5 到 1/8 不排、整個月不排\n1/9 要值班\n最多 3 班、假日最多 2 班、至少 4 班\n甲 乙 不要同一天、甲 乙 固定搭檔\n只當正、只當副\n不支援鳳鳴、只排平日')), acts(el('button', { on: close }, '關閉'), go));
+}
 function settings() {
-  let L = st.staff.map(s => ({ ...s, old: s.name, away: D.isAway(st, m, s.name) })), P = st.pairs.map(p => p.slice()); const box = el('div'), pb = el('div'), er = el('p', { style: 'color:var(--bad)', role: 'alert' });
-  const chk = (s, k, t) => { const c = el('input', { type: 'checkbox', checked: !!s[k] }); c.onchange = () => { s[k] = c.checked; draw(); }; return el('label', {}, c, t); };
+  let L = st.staff.map(s => ({ ...s, old: s.name, away: (M().away || []).includes(s.name), newbie: D.newbies(st, m).includes(s.name) })), P = st.pairs.map(p => p.slice()); const box = el('div'), pb = el('div'), er = el('p', { style: 'color:var(--bad)', role: 'alert' });
+  const byRule = new Set(D.rules(st, m).filter(q => q.k === 'new').map(q => q.n)); // 用「其他需求」設成新人的，要回那裡改
+  const chk = (s, k, t, fixed) => { const c = el('input', { type: 'checkbox', checked: !!s[k] || !!fixed, disabled: !!fixed }); c.onchange = () => { s[k] = c.checked; draw(); }; return el('label', {}, c, t); };
   const draw = () => {
     box.replaceChildren(...L.map((s, i) => { const n = el('input', { value: s.name, placeholder: '姓名', ariaLabel: '姓名' }), o = el('select', { ariaLabel: '店別' }, el('option', { value: 'J' }, '建國'), el('option', { value: 'F' }, '鳳鳴')); o.value = s.store; n.onchange = () => { const v = n.value.trim(); P.forEach(p => p.forEach((q, j) => { if (q === s.name) p[j] = v; })); s.name = v; draw(); }; o.onchange = () => { s.store = o.value; draw(); };
-      return el('div', { className: 'st' }, n, o, el('div', { className: 'b' }, el('button', { ariaLabel: '往前移', disabled: !i, on: () => { [L[i - 1], L[i]] = [L[i], L[i - 1]]; draw(); } }, '↑'), el('button', { ariaLabel: `刪除${s.name}`, on: () => { L.splice(i, 1); P = P.filter(p => !p.includes(s.name)); draw(); } }, '✕')), el('div', { className: 'o' }, chk(s, 'away', `${+m.slice(5)} 月整月不排`), chk(s, 'noSupport', '不支援另一店'), chk(s, 'off', '從不值班'))); }));
+      return el('div', { className: 'st' }, n, o, el('div', { className: 'b' }, el('button', { ariaLabel: '往前移', disabled: !i, on: () => { [L[i - 1], L[i]] = [L[i], L[i - 1]]; draw(); } }, '↑'), el('button', { ariaLabel: `刪除${s.name}`, on: () => { L.splice(i, 1); P = P.filter(p => !p.includes(s.name)); draw(); } }, '✕')), el('div', { className: 'o' }, chk(s, 'away', `${+m.slice(5)} 月整月不排`), chk(s, 'newbie', byRule.has(s.old) ? '新人（在「其他需求」設定的）' : '新人（只排假日）', byRule.has(s.old)), chk(s, 'noSupport', '不支援另一店'), chk(s, 'off', '從不值班'))); }));
     const J = L.filter(s => s.store === 'J' && !s.off && s.name).map(s => s.name), one = (p, j) => { const o = el('select', {}, el('option', { value: '' }, '選人'), ...J.map(n => el('option', { value: n }, n))); o.value = J.includes(p[j]) ? p[j] : ''; o.onchange = () => p[j] = o.value; return o; };
     pb.replaceChildren(...P.map((p, i) => el('div', { className: 'pr' }, one(p, 0), '＋', one(p, 1), el('button', { ariaLabel: '刪除這組', on: () => { P.splice(i, 1); draw(); } }, '✕'))), el('button', { on: () => { P.push(['', '']); draw(); } }, '加一組搭檔'));
   };
@@ -582,17 +749,20 @@ function settings() {
     const N = L.map(s => s.name), f = P.flat(); if (!N.length || N.some(n => !n)) return er.textContent = '有人沒寫名字'; if (new Set(N).size !== N.length) return er.textContent = '有兩個人名字一樣'; if (N.some(n => n.includes('|'))) return er.textContent = '名字不能有 |';
     if (f.some(n => !n) || new Set(f).size !== f.length) return er.textContent = '固定搭檔沒選好，或同一個人選了兩次';
     const ren = {}; L.forEach(s => { if (s.old && s.old !== s.name) ren[s.old] = s.name; }); const mv = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [ren[k] || k, v]));
-    const keys = ['main', 'm:' + m]; if (Object.keys(ren).length) for (const q in st.months) { const x = st.months[q]; for (const d in x.sched || {}) x.sched[d] = mv(x.sched[d]); x.leave = mv(x.leave); x.got = mv(x.got); x.base = mv(x.base); x.hand = mv(x.hand); x.away = (x.away || []).map(n => ren[n] || n); x.lock = Object.fromEntries(Object.keys(x.lock || {}).map(k => { const i = k.indexOf('|'), n = k.slice(i + 1); return [k.slice(0, i + 1) + (ren[n] || n), 1]; })); keys.push('m:' + q); }
-    st.staff = L.map(({ name, store, off, noSupport }) => ({ name, store, off: !!off, noSupport: !!noSupport })); st.pairs = P; const x = M(); x.away = L.filter(s => s.away).map(s => s.name);
+    const keys = ['main', 'm:' + m]; if (Object.keys(ren).length) for (const q in st.months) { const x = st.months[q]; for (const d in x.sched || {}) x.sched[d] = mv(x.sched[d]); x.leave = mv(x.leave); x.got = mv(x.got); x.base = mv(x.base); x.hand = mv(x.hand); x.away = (x.away || []).map(n => ren[n] || n); if (x.newbie) x.newbie = x.newbie.map(n => ren[n] || n); x.lock = Object.fromEntries(Object.keys(x.lock || {}).map(k => { const i = k.indexOf('|'), n = k.slice(i + 1); return [k.slice(0, i + 1) + (ren[n] || n), 1]; })); keys.push('m:' + q); }
+    st.staff = L.map(({ name, store, off, noSupport }) => ({ name, store, off: !!off, noSupport: !!noSupport })); st.pairs = P; const x = M(); x.away = L.filter(s => s.away).map(s => s.name); const nw = L.filter(s => s.newbie && !s.off).map(s => s.name); if (x.newbie || nw.join() !== D.newbies(st, m).join()) x.newbie = nw;
+    // 需求裡的名字跟著改；人已刪除的需求拿掉
+    const fix = a => (a || []).map(o => ({ ...o, r: o.r.map(q => ({ ...q, ...(q.n ? { n: ren[q.n] || q.n } : { a: ren[q.a] || q.a, b: ren[q.b] || q.b }) })).filter(q => [q.n, q.a, q.b].every(n => !n || N.includes(n))) })).filter(o => o.r.length).map(o => ({ ...o, t: Object.keys(ren).length ? o.t.replace(new RegExp(Object.keys(ren).map(n => n.replace(/[^\p{L}\p{N}]/gu, '\\$&')).join('|'), 'g'), n => ren[n]) : o.t }));
+    st.rules = fix(st.rules); for (const q in st.months) if ((st.months[q].rules || []).length) { const j = JSON.stringify(st.months[q].rules); st.months[q].rules = fix(st.months[q].rules); if (JSON.stringify(st.months[q].rules) !== j) keys.push('m:' + q); }
     // 刪掉或整月不排的人，本月的班一併拿掉
-    const okN = new Set(D.active(st, m).map(s => s.name)); for (const d in x.sched) for (const n in x.sched[d]) if (!okN.has(n)) delete x.sched[d][n]; for (const k in x.lock) if (!okN.has(k.slice(k.indexOf('|') + 1))) delete x.lock[k];
+    const okN = new Set(st.staff.filter(s => !s.off && !x.away.includes(s.name)).map(s => s.name)); for (const d in x.sched) for (const n in x.sched[d]) if (!okN.has(n)) delete x.sched[d][n]; for (const k in x.lock) if (!okN.has(k.slice(k.indexOf('|') + 1))) delete x.lock[k];
     undo = []; touch(...new Set(keys)); close(); render(); toast('設定存好了');
   } }, '存設定')));
 }
 
 /* ---------- 啟動 ---------- */
 $('prev').onclick = () => { if (busy) return; m = D.addMonth(m, -1); sel = null; render(); }; $('next').onclick = () => { if (busy) return; m = D.addMonth(m, 1); sel = null; render(); };
-$('fit').onclick = () => setFit(!fit); new ResizeObserver(() => { if (st) layout(); }).observe($('wrap')); $('set').onclick = settings; $('open').onclick = openDlg; $('imp').onclick = importLeaves; $('auto').onclick = auto; $('undo').onclick = doUndo; $('xl').onclick = () => out('x'); $('pic').onclick = () => out('p');
+$('fit').onclick = () => setFit(!fit); new ResizeObserver(() => { if (st) layout(); }).observe($('wrap')); $('set').onclick = settings; $('need').onclick = needDlg; $('open').onclick = openDlg; $('imp').onclick = importLeaves; $('auto').onclick = auto; $('undo').onclick = doUndo; $('xl').onclick = () => out('x'); $('pic').onclick = () => out('p');
 $('clr').onclick = () => ask(`清空 ${+m.slice(5)} 月班表？`, '只清掉值班，大家填的假會留著。', [['不要'], ['清空', () => { edit(x => { x.sched = {}; x.lock = {}; }); toast('清空了', ['復原', doUndo]); }]]);
 $('more').onclick = () => { const o = $('side').classList.toggle('open'); $('more').textContent = o ? '收起來' : '看內容'; };
 addEventListener('beforeunload', e => { if (cfg && dirty.size) e.preventDefault(); });
