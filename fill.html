@@ -1,0 +1,82 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#152a45"><title>填不能排的日子</title><style>:root{--canvas:#efe6d2;--card:#fbf6ea;--card2:#f4ecda;--field:#fffcf4;--ink:#1e1b18;--mute:#57524a;--faint:#6b6455;--line:#e2d5b9;--line2:#8f7d58;--indigo:#152a45;--indigo2:#1d3a5f;--on:#fbf6ea;--gold:#d9b25f;--ok:#3d6b45;--oksoft:#e2ebd6;--warn:#85600f;--warnsoft:#f5e9c8;--bad:#a8321f;--badsoft:#f6ddd3;--hol:#f8d595;--serif:"Noto Serif TC","PMingLiU","Songti TC",serif;color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.55 "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation;border:1px solid var(--line2);background:var(--card);border-radius:6px;min-height:44px;padding:8px 14px}
+button.pri{background:var(--indigo2);border-color:var(--indigo2);color:var(--on);font-weight:700}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+input,select{border:1px solid var(--line2);background:var(--field);border-radius:6px;min-height:44px;padding:8px 10px}
+[hidden]{display:none!important}
+
+header{background:var(--indigo);color:var(--on);padding:calc(14px + env(safe-area-inset-top)) 20px 14px}
+h1{font:700 22px/1.4 var(--serif);margin:0}header p{margin:2px 0 0;font-size:15px}
+main{max-width:520px;margin:0 auto;padding:16px 16px 130px}
+section{margin-bottom:24px}h2{font-size:17px;margin:0 0 8px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.names{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pick{min-height:52px;font-size:17px;padding:6px}.pick[aria-pressed=true]{background:var(--indigo2);border-color:var(--indigo2);color:var(--on);font-weight:700}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.cal i{font-style:normal;text-align:center;font-size:14px;color:var(--mute)}
+.day{min-height:54px;padding:2px;font-size:18px;line-height:1.15;display:flex;flex-direction:column;align-items:center;justify-content:center;border-color:var(--line)}
+.day small{font-size:12px;min-height:14px;color:var(--mute);white-space:nowrap}.day.H{background:var(--hol)}.day.H small{color:var(--ink)}
+.day.X{background:var(--card2);color:var(--faint)}.day[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700}.day[aria-pressed=true] small{color:#fff}
+.key{font-size:14px;color:var(--mute);margin:8px 0 0}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px calc(12px + env(safe-area-inset-bottom))}
+footer div{max-width:488px;margin:0 auto}footer p{margin:0 0 6px;font-size:15px}footer .pri{width:100%;min-height:52px;font-size:18px}
+.msg{padding:14px 16px;border-radius:10px;background:var(--badsoft);color:var(--bad);margin:0 0 16px}
+.msg.w{background:var(--warnsoft);color:var(--warn);margin:12px 0 0}
+.done{text-align:center;padding:40px 0}.done b{display:block;font:700 26px/1.5 var(--serif)}.done p{font-size:18px}
+.trial{background:var(--warnsoft);color:var(--warn);padding:8px 16px;text-align:center;font-size:15px}
+</style></head><body><div class="trial" id="trial" hidden>試用版：按送出不會真的存起來</div><header><h1 id="ttl">不能排班的日子</h1><p id="sub">讀取中…</p></header>
+<main id="main"><div class="msg" id="err" role="alert" hidden></div><div id="form" hidden>
+<section><h2>1. 你是哪一店？</h2><div class="two" id="stores"></div></section>
+<section id="s2" hidden><h2>2. 選你的名字</h2><div class="names" id="names"></div></section>
+<section id="s3" hidden><h2>3. 點不能排班的日子</h2><div class="cal" id="cal"></div><p class="key">點一下變紅＝不能排，再點一下取消。橘色是假日。</p><p class="msg w" id="re" hidden>你這個月填過了。要改的話，請把所有不能排的日子重新點一次，送出後會整份換掉。</p></section></div>
+<div class="done" id="done" hidden><b id="dt"></b><p id="dd"></p><p class="key">要改的話，重新填一次就會換成新的。</p><button id="again">我要修改</button></div></main>
+<footer id="bar" hidden><div><p id="sum" aria-live="polite"></p><button class="pri" id="send"></button></div></footer>
+<script>const Api = {
+  dec(h) { try { return JSON.parse(decodeURIComponent(escape(atob(h.replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; } },
+  enc(o) { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
+  async call(cfg, body) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 40000);
+    try { const r = await fetch(cfg.u, { method: 'POST', body: JSON.stringify({ ...body, key: cfg.k }), signal: c.signal }); return await r.json(); }
+    catch (e) { return { ok: false, net: true, error: '連不上網路，請檢查網路後再按一次' }; } finally { clearTimeout(t); }
+  }
+};
+const Store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+</script><script></script><script>
+const $ = i => document.getElementById(i), WD = '日一二三四五六', trial = typeof FORM_SAMPLE !== 'undefined', cfg = Api.dec(location.hash.replace(/^#/, ''));
+let F, store = '', name = '', days = new Set(), busy = false, again = '';
+const mon = () => +F.month.split('-')[1], err = t => { $('err').hidden = !t; $('err').textContent = t || ''; if (t) scrollTo({ top: 0, behavior: 'smooth' }); };
+const btn = (t, on, f, c = 'pick') => { const b = document.createElement('button'); b.type = 'button'; b.className = c; b.textContent = t; b.setAttribute('aria-pressed', on); b.onclick = f; return b; };
+function draw() {
+  $('stores').replaceChildren(...[['J', '建國店'], ['F', '鳳鳴店']].map(([k, t]) => btn(t, store === k, () => { if (store !== k) { store = k; name = ''; days = new Set(); } draw(); })));
+  $('s2').hidden = !store; $('names').replaceChildren(...F.staff.filter(s => s.store === store).map(s => btn(s.name, name === s.name, () => { if (name !== s.name) { name = s.name; days = new Set(); } draw(); })));
+  $('s3').hidden = $('bar').hidden = !name; if (!name) return;
+  const [y, m] = F.month.split('-').map(Number), first = new Date(y, m - 1, 1).getDay(), last = new Date(y, m, 0).getDate(), c = [];
+  for (const w of WD) { const i = document.createElement('i'); i.textContent = w; c.push(i); }
+  for (let i = 0; i < first; i++) c.push(document.createElement('span'));
+  for (let d = 1; d <= last; d++) { const t = F.types[d] || 'W', on = days.has(d), b = btn('', on, () => { on ? days.delete(d) : days.add(d); draw(); $('cal').children[7 + first + d - 1].focus({ preventScroll: true }); }, 'day ' + t); b.append(d); const s = document.createElement('small'); s.textContent = on ? '不能排' : t === 'X' ? '全店休' : (F.names[d] || '').slice(0, 4); b.append(s); b.disabled = t === 'X'; b.setAttribute('aria-label', `${m} 月 ${d} 日${on ? '，不能排' : ''}`); c.push(b); }
+  $('cal').replaceChildren(...c); $('re').hidden = again !== name || days.size > 0;
+  const v = [...days].sort((a, b) => a - b); $('sum').textContent = v.length ? `${name}，不能排：${v.map(d => m + '/' + d).join('、')}` : `${name}，還沒點任何日子`;
+  $('send').textContent = v.length ? `送出 ${v.length} 天` : '我整個月都可以排，送出';
+}
+$('send').onclick = async () => {
+  if (busy) return; busy = true; err(''); const b = $('send'), t = b.textContent; b.disabled = true; b.textContent = '送出中…';
+  $('main').inert = true; const who = name, shop = store, v = [...days].sort((x, y) => x - y), r = trial ? { ok: true, days: v } : await Api.call(cfg, { action: 'submit', month: F.month, store: shop, name: who, days: v });
+  busy = false; $('main').inert = false; b.disabled = false; b.textContent = t; if (!r.ok) return err(r.error);
+  Store.set('duty-fill', { month: F.month, store: shop, name: who, sent: 1 }); again = who; // 不留日期，避免共用裝置被別人看到
+  $('form').hidden = $('bar').hidden = true; $('done').hidden = false;
+  $('dt').textContent = trial ? '填好了（試用版沒有存）' : `${who}，收到了`; $('dd').textContent = v.length ? `${mon()} 月不能排：${v.map(d => mon() + '/' + d).join('、')}` : `${mon()} 月整個月都可以排`; scrollTo(0, 0);
+};
+$('again').onclick = () => { $('done').hidden = true; $('form').hidden = false; draw(); };
+(async () => {
+  $('trial').hidden = !trial;
+  const r = trial ? { ok: true, form: FORM_SAMPLE } : cfg ? await Api.call(cfg, { action: 'form' }) : { ok: false, error: '連結不完整，請從 LINE 重新點一次排班人員傳的連結' };
+  if (!r.ok) { $('sub').textContent = ''; return err(r.error); }
+  F = r.form; $('ttl').textContent = `${mon()} 月不能排班的日子`; $('sub').textContent = F.deadline ? `請在 ${+F.deadline.slice(5, 7)}/${+F.deadline.slice(8)} 前填好` : '填好按送出';
+  if (r.closed) return err('已經過了填寫期限，請直接跟排班人員說');
+  const o = Store.get('duty-fill'); if (o && F.staff.some(s => s.name === o.name && s.store === o.store)) { store = o.store; name = o.name; again = o.month === F.month && o.sent ? o.name : ''; }
+  $('form').hidden = false; draw();
+})();
+</script></body></html>
