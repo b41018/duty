@@ -416,7 +416,8 @@ async function flush() {
   saving = false; status('已存檔');
 }
 async function load() {
-  const r = await Api.call(cfg, { action: 'load' }); if (!r.ok) { status('讀取失敗'); return ask('讀不到資料', r.error, [['再試一次', load]]); }
+  busy = true; dialog('讀取班表中…', el('p', {}, '大約 2 到 5 秒。')).oncancel = e => e.preventDefault();
+  const r = await Api.call(cfg, { action: 'load' }); busy = false; close(); if (!r.ok) { status('讀取失敗'); return ask('讀不到資料', r.error, [['再試一次', load]]); }
   st = blank(); rev = {}; cfg.f = r.fillKey; for (const k in r.data) { rev[k] = r.data[k].rev; if (k === 'main') Object.assign(st, r.data[k].json); else if (k.startsWith('m:')) st.months[k.slice(2)] = r.data[k].json; }
   undo = []; sel = null; status('已存檔'); render(); if (!st.staff.length) settings();
 }
