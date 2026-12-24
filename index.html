@@ -12,7 +12,7 @@ input,select{border:1px solid var(--line2);background:var(--field);border-radius
 
 body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
 header{background:var(--indigo);color:var(--on);display:flex;align-items:center;gap:6px;padding:calc(6px + env(safe-area-inset-top)) 12px 6px}
-header h1{font:700 21px/1.2 var(--serif);margin:0;min-width:118px;text-align:center}header button{background:transparent;border-color:transparent;color:var(--on);min-width:44px;padding:4px 10px}
+header h1{font:700 21px/1.2 var(--serif);margin:0;min-width:118px;text-align:center}header button,#save{white-space:nowrap}header button{background:transparent;border-color:transparent;color:var(--on);min-width:44px;padding:4px 10px}
 #save{margin-left:auto;font-size:14px;text-align:right}
 .trial{background:var(--warnsoft);color:var(--warn);padding:6px 12px;font-size:14px}
 .steps{display:flex;gap:8px;padding:8px 12px;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--line);flex:none}.steps button{white-space:nowrap;flex:none}
@@ -40,10 +40,22 @@ dialog{border:0;border-radius:10px;background:var(--card);color:var(--ink);paddi
 .pr{display:flex;gap:8px;margin-bottom:8px;align-items:center}.pr select{flex:1;min-width:0}
 .big{display:grid;grid-template-columns:1fr 1fr;gap:8px}.big button{min-height:54px}textarea{width:100%;font:inherit;border:1px solid var(--line2);border-radius:6px;background:var(--field);padding:10px}
 #prog{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:14px 0}#prog i{display:block;height:100%;background:var(--indigo2);width:0;transition:width .3s}
+/* 整頁模式：依視窗大小算出列高和字級（--rh --fs --hh --hf --dw 由 app.js 設定） */
+td button .m{display:none}
+.fit header{padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px}.fit .steps,.fit .modes{padding-top:4px;padding-bottom:4px}.fit .modes{padding-bottom:calc(4px + env(safe-area-inset-bottom))}
+@media(pointer:fine){.fit header button,.fit .steps button,.fit .modes button{min-height:34px;padding:3px 12px;font-size:15px}.fit header h1{font-size:19px}}
+.fit #wrap{overflow:auto}.fit table{width:100%;table-layout:fixed}
+.fit thead th{height:var(--hh);font-size:var(--hf);line-height:1.05;padding:6px 0 1px;overflow:hidden}.fit thead th span{letter-spacing:0}.fit thead th small{display:none}.fit thead .off{width:calc(var(--hf) + 6px)}
+.fit th.d,.fit thead th.d{width:var(--dw);min-width:0}.fit th.d button{min-height:0;height:calc(var(--rh) - 1px);font-size:var(--fs);line-height:1;white-space:nowrap;overflow:hidden}.fit th.d small{display:inline;font-size:.82em;margin-left:4px}
+.fit td,.fit th.d{line-height:1;font-size:var(--fs)}.fit td{height:var(--rh)}.fit td button{min-width:0;min-height:0;height:calc(var(--rh) - 1px);font-size:var(--fs);line-height:1;border-width:1px;border-radius:3px;white-space:nowrap;overflow:hidden}.fit td button br{display:none}
+.fit td button.k::after{width:5px;height:5px;right:1px;top:1px;border-width:0}.fit td button.sel{outline-width:3px}
+.fit tfoot td,.fit tfoot th.d{height:var(--rh);font-size:var(--fs);line-height:1}
+.fit.mini td button .f{display:none}.fit.mini td button .m{display:inline}.fit.mini th.d small{display:none}
+@media(min-width:1181px){body.fit{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto auto minmax(0,1fr)}.fit header,.fit .trial,.fit .body{grid-column:1/-1}.fit header{grid-row:1}.fit .trial{grid-row:2}.fit .steps{grid-row:3;grid-column:1;border-bottom:1px solid var(--line)}.fit .modes{grid-row:3;grid-column:2;justify-content:flex-end;border-top:0;border-bottom:1px solid var(--line);padding-bottom:4px}.fit .modes p{display:none}.fit .body{grid-row:4}}
 #more{display:none}
-@media(max-width:1180px){.body{flex-direction:column}aside{width:auto;border:0;border-top:1px solid var(--line);max-height:34dvh;padding:8px 12px}aside h2{margin:0;display:flex;justify-content:space-between;align-items:center;font-size:16px}#more{display:block;padding:4px 12px;min-height:40px}aside:not(.open) #iss{display:none}.modes p{display:none}#save{font-size:13px}header h1{min-width:104px;font-size:19px}}
+@media(max-width:1180px){.body{flex-direction:column}aside{width:auto;border:0;border-top:1px solid var(--line);max-height:34dvh;padding:8px 12px}aside h2{margin:0;display:flex;justify-content:space-between;align-items:center;font-size:16px}#more{display:block;padding:4px 12px;min-height:40px}aside:not(.open) #iss{display:none}.modes p{display:none}#save{font-size:13px}header{gap:0;padding-left:4px;padding-right:4px}header button{padding:4px 8px}header h1{min-width:104px;font-size:19px}}
 </style></head><body>
-<header><button id="prev" aria-label="上個月">◀</button><h1 id="ttl"></h1><button id="next" aria-label="下個月">▶</button><span id="save" role="status"></span><button id="set">設定</button></header>
+<header><button id="prev" aria-label="上個月">◀</button><h1 id="ttl"></h1><button id="next" aria-label="下個月">▶</button><span id="save" role="status"></span><button id="fit" aria-pressed="false">整頁</button><button id="set">設定</button></header>
 <div class="trial" id="trial" hidden>試用版：內建 12 月班表和示範的假，改的內容只留在這台裝置</div>
 <div class="steps"><button id="open">1 開放填假</button><button id="imp">2 匯入假表</button><button class="pri" id="auto">3 自動排班</button><button id="xl">匯出 Excel</button><button id="pic">匯出圖片</button><button id="undo">復原</button><button id="clr">清空班表</button></div>
 <div class="body"><div id="wrap"><table><thead id="th"></thead><tbody id="tb"></tbody><tfoot id="tf"></tfoot></table></div><aside id="side"><h2><span id="ist"></span><button id="more">看內容</button></h2><div id="iss"></div></aside></div>
@@ -443,7 +455,7 @@ function render() {
     for (const s of P) {
       if (s.off && !D.duty(st, m, d, s.name)) { tr.append(el('td')); continue; }
       const u = D.duty(st, m, d, s.name), l = D.onLeave(st, m, d, s.name), k = d + '|' + s.name, b = el('button', { className: [u ? 'on ' + u.s : l ? 'l' : '', x.lock[k] ? 'k' : '', u && mark[k] || '', sel === k ? 'sel' : ''].join(' ') });
-      b.dataset.k = k; if (u) { b.append(D.STORE[u.s]); if (t === 'H' && u.r) b.append(u.r === '+' ? '正' : '副'); if (l) b.append(el('br'), '要協調'); } else if (l && t !== 'X') b.append('假');
+      b.dataset.k = k; if (u) { const r = t === 'H' && u.r ? u.r === '+' ? '正' : '副' : ''; b.append(el('span', { className: 'f' }, D.STORE[u.s] + r), el('span', { className: 'm' }, r || D.STORE[u.s][0])); if (l) b.append(el('br'), el('span', { className: 'f' }, fit ? '!' : '要協調')); } else if (l && t !== 'X') b.append('假');
       b.setAttribute('aria-label', `${s.name} ${d} 日 ${u ? D.STORE[u.s] + (u.r === '+' ? '正' : u.r === '-' ? '副' : '') + '值班' : l ? '不能排' : '沒班'}`); tr.append(el('td', {}, b));
     }
     rows.push(tr);
@@ -455,13 +467,26 @@ function render() {
   const L = has ? E.issues : D.shortage(st, m), bad = L.filter(i => i.bad).length;
   $('ist').textContent = has ? L.length ? `檢查：${bad} 個要處理、${L.length - bad} 個提醒` : '檢查：全部符合' : L.length ? `排班前：${L.length} 天人手偏少` : '還沒排班';
   $('more').hidden = !L.length; $('iss').replaceChildren(...L.map(i => el('button', { className: 'is' + (i.bad ? '' : ' w'), on: () => go(i) }, (i.bad ? '要處理：' : '提醒：') + i.msg)), ...(L.length ? [] : [el('div', { className: 'good' }, has ? '所有規則都符合，每人班數也平均。' : '匯入假表後，按「自動排班」。')]));
-  $('undo').disabled = !undo.length; $('xl').disabled = $('pic').disabled = $('clr').disabled = !has;
+  layout(); $('undo').disabled = !undo.length; $('xl').disabled = $('pic').disabled = $('clr').disabled = !has;
   $('modes').replaceChildren(...MODES.map(([k, t]) => el('button', { ariaPressed: String(mode === k), on: () => { mode = k; sel = null; render(); toast(MODES.find(z => z[0] === k)[2], null, 2500); } }, t)), el('p', {}, MODES.find(z => z[0] === mode)[2] + '。右上黃點＝手動改過，重排時會保留。'));
 }
+// 整頁：讓整個月（含統計）剛好放進視窗；字太擠時改用一個字的簡寫
+let fit = Store.get('duty-fit'); if (fit === null) fit = innerWidth >= 900;
+function layout() {
+  const B = document.body, w = $('wrap'); B.classList.toggle('fit', fit); B.classList.remove('mini'); $('fit').textContent = fit ? '放大' : '整頁'; $('fit').setAttribute('aria-pressed', String(fit)); if (!fit) return;
+  const W = w.clientWidth, H = w.clientHeight, n = D.cols(st, m).length, R = D.dim(m) + 3; if (!W || !H) return;
+  let hh = Math.max(40, Math.min(84, H * .09)); const rh = Math.max(12, Math.floor((H - hh - 2) / R)); hh = Math.max(hh, Math.min(96, H - rh * R - 2));
+  const wide = W >= 760, dw = wide ? 88 : 34, cw = (W - dw) / Math.max(1, n), full = Math.min(15, rh * .7, (cw - 5) / 3), mini = full < 8.5, fs = mini ? Math.max(8, Math.min(15, rh * .72, cw * .75)) : full;
+  B.classList.toggle('mini', mini); for (const [k, v] of [['--rh', rh], ['--hh', hh], ['--hf', Math.min(16, (hh - 9) / 3.3, cw * .8)], ['--fs', fs], ['--dw', dw]]) w.style.setProperty(k, v + 'px');
+}
+const setFit = v => { fit = v; Store.set('duty-fit', v); render(); };
 function go(i) { if (!i.d) return; const r = $('r' + i.d), w = $('wrap'), b = i.name && r.querySelector(`[data-k="${CSS.escape(i.d + '|' + i.name)}"]`); w.scrollTop = r.offsetTop - 150; if (b) { w.scrollLeft = b.parentNode.offsetLeft - w.clientWidth / 2; b.focus({ preventScroll: true }); } }
 
 /* ---------- 點格子 ---------- */
-$('tb').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b || busy) return; const [d, n] = [parseInt(b.dataset.k), b.dataset.k.slice(b.dataset.k.indexOf('|') + 1)]; ({ duty: tapDuty, swap: tapSwap, leave: tapLeave, role: tapRole })[mode](d, n); };
+$('tb').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b || busy) return;
+  // 手機整頁時格子太小，先放大到那一格，避免點錯
+  if (fit && (b.offsetWidth < 32 || matchMedia('(pointer:coarse)').matches)) { const k = b.dataset.k; setFit(false); go({ d: parseInt(k), name: k.slice(k.indexOf('|') + 1) }); return toast('已放大到這一格，再點一次就可以改'); }
+  const [d, n] = [parseInt(b.dataset.k), b.dataset.k.slice(b.dataset.k.indexOf('|') + 1)]; ({ duty: tapDuty, swap: tapSwap, leave: tapLeave, role: tapRole })[mode](d, n); };
 const warn = (d, n, okText) => { const i = E.issues.find(i => i.d === d && i.name === n) || E.issues.find(i => i.d === d); toast(i ? i.msg : okText, ['復原', doUndo]); };
 const S = n => D.cols(st, m).find(s => s.name === n);
 function tapDuty(d, n) {
@@ -567,7 +592,7 @@ function settings() {
 
 /* ---------- 啟動 ---------- */
 $('prev').onclick = () => { if (busy) return; m = D.addMonth(m, -1); sel = null; render(); }; $('next').onclick = () => { if (busy) return; m = D.addMonth(m, 1); sel = null; render(); };
-$('set').onclick = settings; $('open').onclick = openDlg; $('imp').onclick = importLeaves; $('auto').onclick = auto; $('undo').onclick = doUndo; $('xl').onclick = () => out('x'); $('pic').onclick = () => out('p');
+$('fit').onclick = () => setFit(!fit); new ResizeObserver(() => { if (st) layout(); }).observe($('wrap')); $('set').onclick = settings; $('open').onclick = openDlg; $('imp').onclick = importLeaves; $('auto').onclick = auto; $('undo').onclick = doUndo; $('xl').onclick = () => out('x'); $('pic').onclick = () => out('p');
 $('clr').onclick = () => ask(`清空 ${+m.slice(5)} 月班表？`, '只清掉值班，大家填的假會留著。', [['不要'], ['清空', () => { edit(x => { x.sched = {}; x.lock = {}; }); toast('清空了', ['復原', doUndo]); }]]);
 $('more').onclick = () => { const o = $('side').classList.toggle('open'); $('more').textContent = o ? '收起來' : '看內容'; };
 addEventListener('beforeunload', e => { if (cfg && dirty.size) e.preventDefault(); });
